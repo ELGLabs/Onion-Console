@@ -1,0 +1,555 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Exercise the shipping UI in a local browser. No credentials or board access."""
+
+import asyncio
+import os
+import sys
+import ssl
+import subprocess
+import tempfile
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+WEB = Path(__file__).resolve().parents[1]
+SHOTS = os.environ.get("OMEGA_SCREENSHOTS")
+sys.path.insert(0, str(WEB))
+import server, device, workspace
+import tornado.httpserver
+from ptyprocess import PtyProcess
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as folder:
+        SSLROOT = Path(folder)
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-nodes",
+                "-days",
+                "1",
+                "-newkey",
+                "rsa:2048",
+                "-subj",
+                "/CN=localhost",
+                "-addext",
+                "subjectAltName=IP:127.0.0.1",
+                "-keyout",
+                str(SSLROOT / "key.pem"),
+                "-out",
+                str(SSLROOT / "cert.pem"),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        if SHOTS:
+            Path(SHOTS).mkdir(parents=True, exist_ok=True)
+        workspace.ROOT = Path(folder) / "OmegaPI"
+        device.APP_STATE = Path(folder) / "desktop.json"
+        server.passwd_changed = lambda: 123
+        server.authenticated = lambda pw: pw == "board-test"
+        from tornado.netutil import bind_sockets
+
+        sockets = bind_sockets(0, address="127.0.0.1")
+        server.HOST = "127.0.0.1:" + str(sockets[0].getsockname()[1])
+        server.ORIGIN = "https://" + server.HOST
+        server.CSP = server.CSP.replace("wss://192.168.3.1", "wss://" + server.HOST)
+        server.BASE = WEB / "dist"
+        device.system = lambda: dict(
+            hostname="omegapi",
+            kernel="7.4.0-omegapi",
+            debian="12.15",
+            version="0.5.0",
+            persistent=True,
+            arch="mipsel",
+            root=["/dev/mmcblk0p2", "/", "ext4"],
+            uptime=19887,
+            load=0.1,
+            ssid="Omega-12AB",
+            devices={"Wi-Fi": True, "GPIO": True, "UART1": True, "USB": True},
+            total=1536 << 20,
+            free=1100 << 20,
+            memory={"MemTotal": 128 << 20, "MemAvailable": 80 << 20},
+            zone="Asia/Ho_Chi_Minh",
+        )
+        samples = [
+            {
+                "ssid": "Example network",
+                "channel": 6,
+                "signal": -55,
+                "encryption": "psk2",
+            }
+        ]
+
+        async def network(data):
+            if data["action"] == "overview":
+                return {
+                    "status": {
+                        "ap": "Omega-12AB",
+                        "station": "Upstream",
+                        "signal": -87,
+                        "sharing": True,
+                        "ssh": True,
+                        "persistent": True,
+                    },
+                    "ap": {"results": [{"ssid": "Omega-12AB", "channel": 6}]},
+                    "saved": {"results": samples},
+                }
+            if data["action"] == "status":
+                return {
+                    "ap": "Omega-12AB",
+                    "station": "Sample",
+                    "ssh": True,
+                    "persistent": True,
+                }
+            if data["action"] == "list" and data.get("role") == "ap":
+                return {"results": [{"ssid": "Omega-12AB", "channel": 6}]}
+            return {"results": samples if data["action"] in ("list", "scan") else []}
+
+        async def fake_execute(*args, **kw):
+            return "1" if args[0] == "gpio" else "Updated"
+
+        device.network = network
+        device.execute = fake_execute
+        device.ports = lambda: dict(
+            i2c=True, camera=True, gps=True, dock=True, thermometers=["28-123456789abc"]
+        )
+        device.temperature = lambda name: dict(celsius=23.42)
+
+        async def test_picture():
+            return (WEB / "dist/public/sunset.webp").read_bytes()
+
+        async def test_serial(params):
+            if params["port"] == "gps":
+                return {
+                    "signal": True,
+                    "latitude": 12.5,
+                    "longitude": -34.25,
+                    "satellites": 7,
+                }
+            return {"text": "Arduino test input"}
+
+        async def mocksettings(data):
+            if data["mode"] == "zones":
+                return {"zones": ["Asia/Ho_Chi_Minh", "Etc/UTC"]}
+            if data["mode"] == "release":
+                return {
+                    "available": "0.5.0",
+                    "installed": "0.5.0",
+                    "update": False,
+                    "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0",
+                }
+            raise ValueError("Unexpected settings change")
+
+        device.settings = mocksettings
+        device.serial_read = test_serial
+        device.camera = test_picture
+        expansion_calls = []
+
+        async def demo_expansion(req):
+            expansion_calls.append(device.expansion_command(req))
+            if req["kind"] in ["adc", "power"]:
+                return {"voltage": 2.86}
+            if req["kind"] == "relay" and req["mode"] == "read":
+                return {"RELAY0": "ON", "RELAY1": "OFF"}
+            return {"success": True}
+
+        device.expansion = demo_expansion
+        original = PtyProcess.spawn
+
+        def sample_login(cmd, **kw):
+            assert cmd == ["/bin/login"]
+            return original(["/bin/cat"], env={"TERM": "xterm-256color"})
+
+        server.PtyProcess.spawn = sample_login
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(SSLROOT / "cert.pem", SSLROOT / "key.pem")
+        http = tornado.httpserver.HTTPServer(server.application(), ssl_options=ctx)
+        http.add_sockets(sockets)
+        try:
+            async with async_playwright() as pw:
+                browser = await pw.chromium.launch(
+                    executable_path=os.environ.get("CHROMIUM"), headless=True
+                )
+                page = await browser.new_page(
+                    ignore_https_errors=True,
+                    viewport={"width": 393, "height": 851},
+                    locale="en-US",
+                    is_mobile=True,
+                    has_touch=True,
+                    user_agent=pw.devices["Pixel 5"]["user_agent"],
+                )
+                page.set_default_timeout(8000)
+                errs = []
+                page.on("pageerror", lambda e: errs.append(str(e)))
+                page.on(
+                    "console",
+                    lambda msg: (
+                        errs.append(msg.text)
+                        if msg.type == "error"
+                        and "401" not in msg.text
+                        and "ERR_FAILED" not in msg.text
+                        else None
+                    ),
+                )
+                page.on("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
+
+                async def shot(label):
+                    await page.wait_for_timeout(300)
+                    if SHOTS:
+                        await page.screenshot(path=Path(SHOTS) / (label + ".png"))
+
+                async def button(text):
+                    await page.get_by_role(
+                        "button", name=text, exact=True
+                    ).first.click()
+
+                async def login():
+                    await page.locator("#login [type=password]").fill("board-test")
+                    await button("Sign in")
+                    await page.locator("#launcher").wait_for(state="visible")
+
+                calls = {}
+
+                async def flaky(route):
+                    req = route.request
+                    key = req.url.split("/")[-1]
+                    if key == "wifi":
+                        key = req.post_data_json["action"]
+                    calls[key] = calls.get(key, 0) + 1
+                    if (
+                        key in ("overview", "hardware", "files", "status", "scan")
+                        and calls[key] == 1
+                    ):
+                        await route.abort("failed")
+                    else:
+                        await route.continue_()
+
+                await page.route("**/api/*", flaky)
+                await page.goto(server.ORIGIN + "/")
+                await shot("login")
+                await login()
+                await shot("home")
+                await page.evaluate("document.fonts.ready")
+                resources = await page.evaluate(
+                    """performance.getEntriesByType("resource").map(r=>[r.name, r.encodedBodySize])"""
+                )
+                assert all(url.startswith(server.ORIGIN + "/") for url, _ in resources)
+                assert not any(
+                    any(
+                        name in url
+                        for name in (
+                            "xterm.js",
+                            "codemirror",
+                            "peripherals.js",
+                            "editor.js",
+                        )
+                    )
+                    for url, _ in resources
+                )
+                print("Initial resource bytes", sum(size for _, size in resources))
+                assert sum(size for _, size in resources) < 128 * 1024
+                await button("Setup")
+                await button("Finish setup")
+                await page.locator("#setup").wait_for(state="hidden")
+                await button("Manage apps")
+                await button("Remove Calculator")
+                await page.get_by_role(
+                    "button", name="Install Calculator", exact=True
+                ).wait_for()
+                assert not await page.locator(
+                    '#apps button[data-app="calculator"]'
+                ).count()
+                await button("Install Calculator")
+                await page.get_by_role(
+                    "button", name="Remove Calculator", exact=True
+                ).wait_for()
+                await button("Save layout")
+                await page.locator('#apps button[data-app="calculator"]').wait_for()
+                for app in [
+                    "status",
+                    "wifi",
+                    "terminal",
+                    "gpio",
+                    "dock",
+                    "settings",
+                    "pwm",
+                    "calculator",
+                    "resistor-calculator",
+                    "editor",
+                ]:
+                    await page.locator(f'#apps button[data-app="{app}"]').click()
+                    await page.wait_for_timeout(140)
+                    if app == "terminal":
+                        await page.get_by_text("Connected", exact=True).wait_for()
+                        await page.keyboard.type("Hello")
+                        await page.keyboard.press("Enter")
+                        await page.get_by_text("Hello", exact=False).first.wait_for(
+                            state="attached"
+                        )
+                    if app == "settings":
+                        await button("Choose time zone")
+                        await page.get_by_text("Save time zone", exact=True).wait_for()
+                        await button("Check for updates")
+                        await page.get_by_text(
+                            "Open release on GitHub", exact=True
+                        ).wait_for()
+                        await button("Restart board")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Cancel", exact=True)
+                            .click()
+                        )
+                    if app == "wifi":
+                        await page.get_by_text("Weak signal.", exact=False).wait_for()
+                        await button("Scan networks")
+                        await page.get_by_text("-55 dBm", exact=False).first.wait_for()
+                    if app == "gpio":
+                        await page.get_by_text("GPIO14", exact=True).wait_for()
+                        await button("Blink once")
+                        await page.get_by_text(
+                            "Message complete.", exact=True
+                        ).wait_for()
+                        await button("timer")
+                        await page.get_by_text(
+                            "LED set to timer.", exact=True
+                        ).wait_for()
+                        await button("Read")
+                        await (
+                            page.locator(".row .status-label")
+                            .filter(has_text="High")
+                            .first.wait_for()
+                        )
+                    if app == "editor":
+                        await button("New file")
+                        await page.locator("dialog input").fill("hello.txt")
+                        await button("Open editor")
+                        await page.locator("textarea[aria-label='File contents']").fill(
+                            "Hello Omega"
+                        )
+                        await button("Save file")
+                        await page.wait_for_timeout(350)
+                        await button("Files")
+                        await (
+                            page.locator(".entries .file-name")
+                            .filter(has_text="hello.txt")
+                            .first.wait_for()
+                        )
+                        assert (
+                            workspace.ROOT / "hello.txt"
+                        ).read_text() == "Hello Omega"
+                        await button("New file")
+                        await page.locator("dialog input").fill("config.py")
+                        await button("Open editor")
+                        await page.locator(".CodeMirror").wait_for()
+                        await page.locator(".CodeMirror").click()
+                        await page.keyboard.type("print(42)")
+                        await page.locator(".cm-number").first.wait_for()
+                        await button("Split view")
+                        assert await page.locator(".code-pane").count() == 2
+                        await button("Single view")
+                        await button("Save file")
+                        await page.wait_for_timeout(380)
+                        assert (workspace.ROOT / "config.py").read_text() == "print(42)"
+                        await button("Files")
+                        await page.get_by_placeholder("Filter files").fill("hello")
+                        assert await page.locator(".entries .file-name").count() == 1
+                    await shot(app)
+                    await button("Home")
+                assert (
+                    calls["overview"] == 2 and calls["scan"] == 2 and calls["save"] == 2
+                )
+                print("Mobile API counters", calls)
+                await (
+                    page.locator("#apps button").filter(has_text="Wi-Fi").first.click()
+                )
+                await page.get_by_text("On via Wi-Fi", exact=True).wait_for()
+                await button("Choose")
+                assert (
+                    await page.locator(
+                        ".view:not([hidden]) input[type=text]"
+                    ).first.input_value()
+                    == "Example network"
+                )
+                await page.locator(
+                    ".view:not([hidden]) input[type=password]"
+                ).first.fill("test-network")
+                await button("Save network")
+                await page.get_by_text("Ready to apply", exact=True).wait_for()
+                await button("Apply changes")
+                await (
+                    page.locator("dialog")
+                    .get_by_text("Restart Wi-Fi?", exact=True)
+                    .wait_for()
+                )
+                await page.locator("dialog").get_by_text("Cancel", exact=True).click()
+                assert calls.get("reload", 0) == 0
+                assert calls["set"] == 1
+                await button("Home")
+                await shot("all")
+                for name in (
+                    "relay",
+                    "oled",
+                    "servo",
+                    "power",
+                    "adc",
+                    "temperature",
+                    "serial",
+                    "webcam",
+                    "gps",
+                ):
+                    await page.locator(f'#apps button[data-app="{name}"]').click()
+                    body = page.locator("section.view:not([hidden])")
+                    await body.locator(".box").first.wait_for()
+                    assert not await body.locator(".error:visible").count()
+                    before = len(expansion_calls)
+                    if name == "relay":
+                        await button("Read both relays")
+                        await page.get_by_text(
+                            "Channel 0 is on", exact=False
+                        ).wait_for()
+                        await button("Turn on")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Cancel", exact=True)
+                            .click()
+                        )
+                        assert len(expansion_calls) == before + 1
+                    if name == "oled":
+                        await body.locator("input[type=text]").fill("OLED OK")
+                        await button("Write to display")
+                        await page.get_by_text(
+                            "Operation completed.", exact=True
+                        ).first.wait_for()
+                        assert expansion_calls[-1][-1] == "OLED OK"
+                    if name == "servo":
+                        await button("Apply output")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await body.get_by_text(
+                            "Operation completed.", exact=True
+                        ).wait_for()
+                    if name in ("adc", "power"):
+                        await button(
+                            "Read voltage" if name == "adc" else "Read battery"
+                        )
+                        await body.get_by_text("2.86 V", exact=True).wait_for()
+                    if name == "temperature":
+                        await button("Read temperature")
+                        await body.get_by_text("23.42 °C", exact=True).wait_for()
+                    if name == "serial":
+                        await button("Read sample")
+                        await body.get_by_text("Arduino test input").wait_for()
+                    if name == "gps":
+                        await button("Read fix")
+                        await body.get_by_text("-34.25").wait_for()
+                    if name == "webcam":
+                        await button("Take photo")
+                        await body.locator("img.preview").wait_for()
+                        await button("Live view")
+                        await page.wait_for_timeout(850)
+                        assert calls.get("camera", 0) >= 3
+                    await shot("peripheral-" + name)
+                    await button("Home")
+                print("Simulated expansion commands", len(expansion_calls))
+                assert len(expansion_calls) == 5
+                for width, height in [
+                    (1440, 900),
+                    (1024, 768),
+                    (820, 1180),
+                    (768, 1024),
+                    (390, 844),
+                    (320, 700),
+                ]:
+                    await page.set_viewport_size({"width": width, "height": height})
+                    await shot("home-" + str(width))
+                    for name in (
+                        "Wi-Fi",
+                        "GPIO Tool",
+                        "Files & Editor",
+                        "Terminal",
+                        "System",
+                        "Settings",
+                        "PWM Control",
+                        "Calculator",
+                        "Resistor Calculator",
+                        "Arduino Dock",
+                    ):
+                        await (
+                            page.locator("#apps button")
+                            .filter(has_text=name)
+                            .first.click()
+                        )
+                        await page.wait_for_timeout(35)
+                        over = await page.evaluate(
+                            "Array.from(document.querySelectorAll('.view:not([hidden]) .content,.view:not([hidden]),#views,header,body')).filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.className,e.scrollWidth-e.clientWidth])"
+                        )
+                        if over:
+                            errs.append((width, name, over))
+                        if width == 390 and name in (
+                            "Wi-Fi",
+                            "GPIO Tool",
+                            "Files & Editor",
+                            "Terminal",
+                            "System",
+                        ):
+                            await shot(name.split()[0] + "-phone")
+                        await button("Home")
+                await button("Sign out")
+                await page.locator("dialog button.primary").click()
+                await page.locator("#login").wait_for()
+                await shot("login-small")
+                await page.set_viewport_size({"width": 1440, "height": 900})
+                await shot("login-desktop")
+                async with page.expect_navigation():
+                    await page.locator("#welcome .language").click()
+                assert await page.locator("html").get_attribute("lang") == "vi"
+                await page.locator("#login [type=password]").fill("board-test")
+                await button("Đăng nhập")
+                await page.locator("#launcher").wait_for(state="visible")
+                await shot("vi-home")
+                await page.set_viewport_size({"width": 360, "height": 765})
+                for name in [
+                    "wifi",
+                    "editor",
+                    "gpio",
+                    "pwm",
+                    "status",
+                    "settings",
+                    "dock",
+                    "calculator",
+                    "resistor-calculator",
+                    "oled",
+                    "relay",
+                    "power",
+                    "adc",
+                    "servo",
+                    "temperature",
+                    "webcam",
+                    "gps",
+                    "serial",
+                ]:
+                    await page.locator(f'#apps button[data-app="{name}"]').click()
+                    await page.wait_for_timeout(260)
+                    await shot("vi-" + name)
+                    over = await page.evaluate(
+                        "Array.from(document.querySelectorAll('.view:not([hidden]) .content,.view:not([hidden]),#views,header,body')).filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.className,e.scrollWidth-e.clientWidth])"
+                    )
+                    if over:
+                        errs.append(("vi", name, over))
+                    await page.locator("#home").click()
+                await shot("vi-phone")
+                print("Errors", errs, flush=True)
+                assert not errs
+                print("Chrome desktop, tablet and mobile tests passed")
+                await browser.close()
+        finally:
+            http.stop()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

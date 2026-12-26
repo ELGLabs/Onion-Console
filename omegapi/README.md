@@ -58,3 +58,15 @@ The dashboard uses an original sunset illustration bundled as a WebP. Manrope an
 
 
 CodeMirror 5 loads locally when a code file is opened or highlighting is requested. The build includes 40 language modes and the CodeMirror MIT license. Text files remain editable if an optional mode fails to load.
+
+## Browser checks
+
+Build the console first. In a Python 3.11 virtual environment, run the following on a development computer with OpenSSL and Chromium.
+
+```sh
+python -m pip install playwright tornado ptyprocess
+python -m playwright install chromium
+python tests/browser.py
+```
+
+The test uses a temporary loopback HTTPS server, a simulated board, throwaway files and an echo terminal. It exercises both languages, 320–1440 px layouts, network failures, file saves, the app manager and peripheral controls. Set `CHROMIUM` to an installed Chrome executable or `OMEGA_SCREENSHOTS` to an output directory. It never needs a board password.
