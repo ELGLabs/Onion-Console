@@ -20,6 +20,8 @@ function btn(text,fn,cls=""){
   return n;
 }
 const glyphs={
+  folder:["M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z M3 10h18"],
+  file:["M5 2h9l5 5v15H5z M14 2v6h5 M9 13h6 M9 17h6"],
   webcam:["M3 7h12v11H3z M15 10l6-3v11l-6-3z M6 4h6","#7999ff","#3847ad"],
   gps:["M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0","#fb9382","#c43b72"],
   serial:["M4 5h16l2 4-3 9H5L2 9z M7 10h.1 M12 10h.1 M17 10h.1 M9 14h.1 M15 14h.1","#5c9cdb","#274a83"],
@@ -335,68 +337,11 @@ async function terminal(item){
 }
 
 
+let fileScript;
 async function files(item){
-  let path="";
-  const join=name=>[path,name].filter(Boolean).join("/");
-  const picker=field("file");picker.id="filePicker";picker.required=false;
-  picker.onchange=async()=>{
-    const file=picker.files[0];if(!file)return;
-    try{
-      if(file.size>1048576)throw Error(t("Files over 1 MiB need SFTP."));
-      const bytes=new Uint8Array(await file.arrayBuffer());let text="";
-      for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
-      await api("upload",{path:join(file.name),base64:btoa(text)});await list();
-    }catch(e){notice(e.message);}finally{picker.value="";}
-  };
-  async function edit(name,create=false){
-    const full=join(name);
-    let data=create?{text:""}:await api("read",{path:full});
-    const text=el("textarea");text.value=data.text;text.spellcheck=false;text.setAttribute("aria-label",t("File contents"));
-    const save=btn(t("Save file"),async()=>{
-      const submitted=text.value;
-      const update=await api("save",{path:full,text:submitted,revision:data.revision});
-      data.revision=update.revision;data.text=submitted;
-      item.warning=text.value===submitted?"":t("You have unsaved changes.");
-      notice(item.warning?t("Saved. Newer edits are still unsaved."):t("File saved."));
-    },"primary");
-    text.oninput=()=>item.warning=t("You have unsaved changes.");
-    text.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();save.click();}};
-    const back=btn(t("Files"),async()=>{
-      if(item.warning && !await dialog(t("Discard changes?"),full,t("Discard")))return;
-      item.warning="";await list();
-    });
-    item.body.replaceChildren(block("editor",block("bar",back,el("strong","",full),save),text));
-    text.focus();
-  }
-  async function download(name){
-    const blob=await api("download",{path:join(name)},true),link=el("a");
-    link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
-  }
-  async function list(next=path){
-    const data=await api("files",{path:next});path=data.path;
-    const folder=btn(t("New folder"),async()=>{const name=await dialog(t("Create a folder"),"",t("Create folder"),t("Folder name"));if(name){await api("mkdir",{path:join(name)});await list();}});
-    const create=btn(t("New file"),async()=>{const name=await dialog(t("Create a file"),t("UTF-8 text up to 256 KiB."),t("Open editor"),t("File name"));if(name)await edit(name,true);},"primary");
-    const bar=block("bar",el("strong","","/root/OmegaPI"+(path?"/"+path:"")),create,folder,
-        btn(t("Upload"),()=>picker.click()),btn(t("Refresh"),()=>list()),picker);
-    const box=block("box",bar,row(el("small","",t("Upload or download up to 1 MiB per file. Use SFTP for larger transfers."))));
-    if(path)box.append(row(btn(t("Parent folder"),()=>list(path.split("/").slice(0,-1).join("/")))));
-    for(const f of data.files){
-      const name=f.name;
-      const r=row(btn((f.directory?"▸ ":"")+name,()=>f.directory?list(join(name)):edit(name),"file-name"),el("small","",f.directory?t("Folder"):size(f.size)));
-      if(!f.directory)r.append(btn(t("Download"),()=>download(name)),btn(t("Rename"),async()=>{
-        const next=await dialog(t("Rename file"),"",t("Rename"),t("New name"),name);
-        if(next&&next!==name){await api("rename",{path:join(name),name:next});await list();}
-      }));
-      r.append(btn(t("Delete"),async()=>{
-        if(await dialog(t("Delete {0}?",name),t("This cannot be undone. Only empty folders can be removed."),t("Delete"))){
-          await api("delete",{path:join(name)});await list();
-        }
-      },"danger"));box.append(r);
-    }
-    if(!data.files.length)box.append(row(el("p","",t("This folder is empty."))));
-    item.body.replaceChildren(block("",box));
-  }
-  await list();
+  if(!fileScript)fileScript=script("editor").catch(e=>{fileScript=null;throw e;});
+  await fileScript;
+  await fileManager(item);
 }
 async function statusApp(item){
   const s=await api("status");updateStatus(s);

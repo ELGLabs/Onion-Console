@@ -81,6 +81,7 @@ def build():
         "mark.svg",
         "locale.js",
         "peripherals.js",
+        "editor.js",
     ):
         src = ROOT / "ui" / name
         sources["omegapi/ui/" + name] = src
@@ -99,6 +100,23 @@ def build():
             sources[f"www/apps/{folder.name}/{item}"] = folder / item
         catalog.append(dict(id=kind, name=app["name"]))
     (public / "apps.json").write_text(json.dumps(catalog))
+    # The editor and individual language modes load on demand.
+    cm = ROOT / "node_modules/codemirror"
+    shutil.copyfile(cm / "LICENSE", public / "codemirror-LICENSE.txt")
+    shutil.copyfile(cm / "lib/codemirror.css", public / "codemirror.css")
+    modes = (
+        "clike python javascript ruby perl php lua go rust haskell swift sql css xml "
+        "htmlmixed markdown shell yaml toml properties nginx dockerfile cmake diff "
+        "powershell r tcl julia protobuf gas erlang groovy clojure d dart verilog "
+        "vhdl pascal fortran octave"
+    ).split()
+    core = [cm / "lib/codemirror.js", cm / "addon/mode/simple.js", cm / "mode/meta.js"]
+    (public / "codemirror.js").write_bytes(b"\n;\n".join(f.read_bytes() for f in core))
+    for mode in modes:
+        shutil.copyfile(
+            cm / "mode" / mode / (mode + ".js"), public / ("mode-" + mode + ".js")
+        )
+    (public / "modes.json").write_text(json.dumps(modes))
     dep = ROOT / "node_modules/@xterm"
     for name in ("xterm", "addon-fit"):
         folder = dep / name

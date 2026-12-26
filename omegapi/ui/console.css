@@ -241,3 +241,21 @@ dialog label.bar{min-height:44px;justify-content:flex-start}
   .terminal .title{min-height:44px;padding-block:0}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.editor-bar button:first-child{margin-right:auto}
+.tabs{display:flex;gap:7px;max-width:100%;overflow:auto;padding:4px;flex:none}
+.tabs button{flex:none;display:block;max-width:230px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tabs button[aria-current=true]{color:var(--accent);border-color:var(--accent);background:#eeeafd}
+.panes{display:flex;align-items:stretch;gap:12px;flex:1;min-height:260px}
+.code-pane{min-width:0;flex:1;display:flex;flex-direction:column;gap:10px}
+.code-pane .CodeMirror{font: .94rem/1.55 var(--mono);height:0;flex:1;min-height:190px;border-radius:10px;border:1px solid #c1bcd8}
+.code-pane .CodeMirror-focused{outline:2px solid var(--accent)}
+.code-pane textarea{resize:none;font-size:1rem}
+.entries .file-name{gap:8px}
+.entries .file-name svg{width:19px;height:19px}
+@media(max-width:720px){
+  .panes.double{flex-direction:column;min-height:555px}
+  .entries .file-name{flex-basis:70%}
+  .editor-bar{gap:6px}
+  .editor-bar button{font-size:.85rem}
+}

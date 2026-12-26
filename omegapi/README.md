@@ -17,8 +17,8 @@ The HTTP entry point redirects to HTTPS.
   choose which local tools appear on Home.
 - Terminal runs Debian's `/bin/login` in a PTY. Sign in again, then use
   `exit` before closing. Connections close when the web session ends.
-- Files & Editor works inside `/root/OmegaPI`. Text files up to 256 KiB can
-  be edited. Upload and download support up to 1 MiB per file. Use SFTP
+- Files & Editor works inside `/root/OmegaPI`. Open up to eight UTF-8 files of 256 KiB each. Split the editor into two
+  panes or return to the file list without losing drafts. Upload and download support up to 1 MiB per file. Use SFTP
   for larger transfers. Hidden entries, links and device nodes are excluded.
 - **Wi-Fi → Scan networks** lists nearby networks on channels 1–11.
   The Omega keeps its local access point up during the scan. Saving a
@@ -55,3 +55,6 @@ their MIT notices. This is an independent port.
 ## Offline assets
 
 The dashboard uses an original sunset illustration bundled as a WebP. Manrope and Baloo 2 are distributed under the SIL Open Font License. Their copyright notices and licenses are included in `ui/assets/`. Interface text, icons, Vietnamese glyphs, fonts and scripts load directly from the Omega. The build precompresses text so the MIPS CPU only reads the requested representation. The terminal emulator loads when Terminal opens.
+
+
+CodeMirror 5 loads locally when a code file is opened or highlighting is requested. The build includes 40 language modes and the CodeMirror MIT license. Text files remain editable if an optional mode fails to load.
