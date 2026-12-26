@@ -14,6 +14,7 @@ from pathlib import Path
 OMEGA = "/usr/local/sbin/omega"
 RUN = Path("/run/omegapi")
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
+W1_CONTROL = "/sys/kernel/omegapi_w1/gpio"
 SHARED = {18: "pwm0", 20: "uart2", 21: "uart2"}
 PWM = {0: 18, 2: 20, 3: 21}
 MUX = {"uart2": ("uart", "gpio", "pwm23"), "pwm0": ("pwm", "gpio")}
@@ -122,6 +123,11 @@ def number(value, options):
 def hardware_command(form):
     kind = form.get("kind")
     mode = form.get("mode")
+    if kind == "w1" and form.get("confirm") is True:
+        if mode == "off":
+            return ["w1", "off"]
+        if mode == "attach":
+            return ["w1", "attach", number(form.get("pin"), PINS)]
     if kind == "gpio" and mode in ("get", "input", "direction", "release", "set"):
         pin = number(form.get("pin"), available_pins(pin_modes()))
         return ["gpio", mode, pin] + (
@@ -182,8 +188,12 @@ def pin_modes():
 
 
 def available_pins(modes):
+    excluded = read(W1_CONTROL)
     return sorted(
-        [*PINS, *(p for p, group in SHARED.items() if modes.get(group) == "gpio")]
+        [
+            *(p for p in PINS if str(p) != excluded),
+            *(p for p, group in SHARED.items() if modes.get(group) == "gpio"),
+        ]
     )
 
 
@@ -302,6 +312,8 @@ class NetworkRequests:
 # nodes. It never probes the bus or toggles an output.
 def ports():
     return {
+        "w1": read(W1_CONTROL),
+        "w1pins": [p for p in PINS if not Path(f"/sys/class/gpio/gpio{p}").exists()],
         "persistent": "Debian ext4 persistent root" in read("/run/omega-origin"),
         "i2c": Path("/dev/i2c-0").exists(),
         "camera": Path("/dev/video0").exists()

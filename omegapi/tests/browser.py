@@ -115,7 +115,13 @@ async def main():
                 return {"results": [{"ssid": "Omega-12AB", "channel": 6}]}
             return {"results": samples if data["action"] in ("list", "scan") else []}
 
+        wire_pin = "off"
+
         async def fake_execute(*args, **kw):
+            nonlocal wire_pin
+            if args[0] == "w1":
+                wire_pin = args[2] if args[1] == "attach" else "off"
+                return wire_pin
             return "1" if args[0] == "gpio" else "Updated"
 
         device.network = network
@@ -127,6 +133,8 @@ async def main():
             else read(path, default)
         )
         device.ports = lambda: dict(
+            w1=wire_pin,
+            w1pins=[0, 1, 2, 3, 14, 35, 36, 37],
             i2c=True,
             camera=True,
             gps=True,
@@ -490,8 +498,30 @@ async def main():
                                 .startswith("UTC,A0_V,A1_V,A2_V,A3_V")
                             )
                     if name == "temperature":
+                        await button("Attach bus")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Cancel", exact=True)
+                            .click()
+                        )
+                        assert wire_pin == "off"
+                        await button("Attach bus")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await body.get_by_text("GPIO14", exact=True).wait_for()
                         await button("Read temperature")
                         await body.get_by_text("23.42 °C", exact=True).wait_for()
+                        await button("Release bus")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Release bus", exact=True)
+                            .click()
+                        )
+                        await body.get_by_text("Attach bus", exact=True).wait_for()
+                        assert wire_pin == "off"
                     if name == "qwiic":
                         await button("Read sensor")
                         await (
@@ -560,7 +590,9 @@ async def main():
                 ]:
                     await page.set_viewport_size({"width": width, "height": height})
                     await button("Home")
-                    assert await page.locator("#launcher").evaluate("node => node.scrollTop === 0")
+                    assert await page.locator("#launcher").evaluate(
+                        "node => node.scrollTop === 0"
+                    )
                     await shot("home-" + str(width))
                     for name in (
                         "Wi-Fi",

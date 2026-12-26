@@ -131,6 +131,21 @@ class WorkspaceTests(unittest.TestCase):
             workspace.get("data", True)
         self.assertEqual(workspace.get("data"), b"a\x00b")
 
+    def test_wire_selection(self):
+        for pin in (19, 38, 44, 18, 20, 21, False):
+            with self.assertRaises(ValueError):
+                device.hardware_command(
+                    dict(kind="w1", mode="attach", pin=pin, confirm=True)
+                )
+        with self.assertRaises(ValueError):
+            device.hardware_command(dict(kind="w1", mode="attach", pin=14))
+        with patch.object(device, "read", return_value="14"):
+            self.assertNotIn(14, device.available_pins({}))
+        self.assertEqual(
+            device.hardware_command(dict(kind="w1", mode="off", confirm=True)),
+            ["w1", "off"],
+        )
+
     def test_shared_pins_and_led(self):
         with patch.object(
             device, "pin_modes", return_value={"pwm0": "gpio", "uart2": "uart"}

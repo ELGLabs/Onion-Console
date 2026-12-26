@@ -2,6 +2,11 @@
 "use strict";
 // Loaded only when opening an expansion. No probes on launch.
 Object.assign(vi, {
+"GPIO bus":"Bus GPIO","Attach bus":"Gắn bus","Release bus":"Nhả bus","Data pin":"Chân dữ liệu",
+"Select a free pin wired to a powered sensor with a pull-up to 3.3 V. GPIO19 is reserved for the Arduino Dock.":"Chọn chân trống đã nối với cảm biến có nguồn và điện trở kéo lên 3,3 V. GPIO19 dành cho Arduino Dock.",
+"Allow a few seconds for discovery, then refresh devices.":"Chờ vài giây để phát hiện cảm biến, sau đó cập nhật thiết bị.",
+"Disconnect this 1-Wire bus?":"Ngắt bus 1-Wire này?","This releases GPIO{0} and stops sampling its sensors.":"Thao tác này nhả GPIO{0} và ngừng lấy mẫu từ các cảm biến trên chân này.",
+"No general GPIOs are available.":"Không còn chân GPIO đa dụng trống.",
 "Read sensor":"Đọc cảm biến","Temperature":"Nhiệt độ","Relative humidity":"Độ ẩm tương đối","Pressure":"Áp suất","Sensor":"Cảm biến",
 "Choose the attached module and address before sampling.":"Chọn đúng mô-đun đã gắn và địa chỉ trước khi lấy mẫu.",
 "The BME280 may wake for a single measurement.":"BME280 có thể thức dậy để đo một lần.",
@@ -146,6 +151,24 @@ async function peripheral(item,kind){
   if(kind==="temperature"){
     const names=ports.thermometers;
     const sensors=card(t("1-Wire thermometers"),refresh);
+    if(ports.w1){
+      const warning=t("Select a free pin wired to a powered sensor with a pull-up to 3.3 V. GPIO19 is reserved for the Arduino Dock.");
+      const gpio=card(t("GPIO bus"));
+      if(ports.w1==="off"&&ports.w1pins?.length){
+        const pin=select(ports.w1pins,14);
+        gpio.append(block("stack",el("p","",warning),row(label(t("Data pin"),pin),btn(t("Attach bus"),async()=>{
+          if(!await dialog(t("Attach bus")+" · GPIO"+pin.value,warning,t("Confirm")))return;
+          await api("control",{kind:"w1",mode:"attach",pin:Number(pin.value),confirm:true});
+          await peripheral(item,kind);
+        },"primary"))));
+      }else if(ports.w1==="off")gpio.append(el("p","",t("No general GPIOs are available.")));
+      else gpio.append(block("stack",row(el("strong","","GPIO"+ports.w1),btn(t("Release bus"),async()=>{
+        if(!await dialog(t("Disconnect this 1-Wire bus?"),t("This releases GPIO{0} and stops sampling its sensors.",ports.w1),t("Release bus")))return;
+        await api("control",{kind:"w1",mode:"off",confirm:true});
+        await peripheral(item,kind);
+      })),el("small","",t("Allow a few seconds for discovery, then refresh devices."))));
+      shell.append(gpio);
+    }
     if(!names.length)sensors.append(el("p","",t("No 1-Wire thermometers are attached.")));
     for(const sensor of names){
       const value=el("output","","—");
