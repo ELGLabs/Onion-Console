@@ -324,9 +324,9 @@ def expansion_command(form):
         addresses = (104, 105) if mode == "amg8833" else (118, 119)
         address = number(form.get("address"), addresses)
         return ["qwiic-exp", "-j", mode, "--address", address]
-    if kind == "adc" and mode == "read":
+    if kind == "adc" and mode in ("read", "sample"):
         address = number(form.get("address"), (72, 73))
-        ch = number(form.get("channel"), range(4))
+        ch = "all" if mode == "sample" else number(form.get("channel"), range(4))
         return ["adc-exp", "-j", "-s", hex(int(address)), ch]
     if kind == "power" and mode == "read":
         return ["power-dock2", "-j"]

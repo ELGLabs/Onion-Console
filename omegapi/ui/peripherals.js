@@ -115,7 +115,7 @@ async function peripheral(item,kind){
     const read=()=>({mode:"read",address:Number(address.value),channel:Number(ch.value)});
     shell.append(card(t("ADC Expansion"),block("stack",el("p","",t("Check the switch and select the I²C address printed on the board.")),
       block("split",label(t("I²C address"),address),label(t("Channel"),ch)),
-      action("Read voltage",read,"","primary"))),results);
+      action("Read voltage",read,"","primary"))),results,adcMonitor(item,address));
   }
   if(kind==="power"){
     shell.append(card("Power Dock 2",block("stack",el("p","",t("Voltage only. The Dock indicator pins are left untouched.")),
@@ -275,4 +275,71 @@ function serialView(item,kind,ports,refresh){
   },"primary");
   form.append(read,data);
   item.body.replaceChildren(card(gps?"GPS":t("Serial monitor"),form));
+}
+Object.assign(vi,{
+"Four-channel history":"Biểu đồ bốn kênh","Start monitoring":"Bắt đầu đo","Stop monitoring":"Dừng đo","Clear readings":"Xóa mẫu đo","Samples":"Số mẫu","Download CSV":"Tải CSV",
+"Read A0–A3 from the selected ADC until you stop or leave the app.":"Đo A0–A3 trên bộ ADC đã chọn đến khi bạn dừng hoặc rời ứng dụng.",
+"Last {0} samples":"{0} mẫu gần nhất","Voltage in volts":"Điện áp (V)"
+});
+function adcMonitor(item, address){
+  let timer,active=false,pending=false,closed=false;
+  const history=[],colors=["#5e3ed5","#b84314","#087e6f","#bd326f"];
+  const plot=el("canvas","adc-plot"),caption=el("p"),range=select([10,20,30],20),rows=block("bar");
+  plot.width=800;plot.height=312;plot.setAttribute("aria-label",t("Voltage in volts"));
+  const draw=()=>{
+    const ctx=plot.getContext("2d"),samples=history.slice(-Number(range.value));
+    ctx.clearRect(0,0,800,312);rows.replaceChildren();
+    plot.hidden=csv.disabled=clear.disabled=caption.hidden=!samples.length;
+    if(!samples.length)return;
+    const all=samples.flatMap(s=>s.volts);
+    const bottom=Math.min(0,Math.floor(Math.min(...all))),top=Math.max(1,Math.ceil(Math.max(...all)));
+    const y=v=>278-(v-bottom)/(top-bottom)*246;
+    ctx.font="23px system-ui";ctx.textBaseline="middle";ctx.fillStyle="#5e5874";ctx.lineWidth=1;
+    for(let i=0;i<5;i++){
+      const n=bottom+(top-bottom)*i/4;
+      ctx.fillText(fmt(n),0,y(n));ctx.strokeStyle="#d5d3e5";
+      ctx.beginPath();ctx.moveTo(86,y(n));ctx.lineTo(780,y(n));ctx.stroke();
+    }
+    colors.forEach((color,channel)=>{
+      const label=el("strong","","A"+channel+" · "+fmt(samples.at(-1).volts[channel])+" V");
+      label.style.color=color;rows.append(label);
+      ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=4;
+      samples.forEach(({volts},i)=>{
+        const x=86+694*i/(Number(range.value)-1);
+        ctx.lineTo(x,y(volts[channel]));ctx.fillStyle=color;
+        ctx.fillRect(x-4,y(volts[channel])-4,8,8);
+      });
+      ctx.stroke();
+    });
+    caption.textContent=t("Last {0} samples",samples.length)+" · "+samples[0].time.slice(11,19)+"–"+samples.at(-1).time.slice(11,19)+" UTC";
+  };
+  const stop=()=>{active=false;clearTimeout(timer);address.disabled=pending;record.textContent=t("Start monitoring");};
+  const sample=async()=>{
+    if(!active||pending||closed)return;
+    pending=true;
+    try{
+      const {volts}=await api("expansion",{kind:"adc",mode:"sample",address:Number(address.value),confirm:true});
+      if(!active||closed)return;
+      if(volts?.length!==4||!volts.every(Number.isFinite))throw Error(t("Check the expansion, its I²C address and the connection to the board."));
+      history.push({time:new Date().toISOString(),volts});if(history.length>30)history.shift();draw();
+    }catch(e){stop();notice(e.message);}
+    finally{pending=false;address.disabled=active;}
+    if(active)timer=setTimeout(sample,1200);
+  };
+  const record=btn(t("Start monitoring"),()=>{
+    if(active){stop();return;}
+    if(pending)return;
+    active=true;address.disabled=true;record.textContent=t("Stop monitoring");sample();
+  },"primary");
+  const clear=btn(t("Clear readings"),()=>{history.length=0;draw();});
+  const csv=btn(t("Download CSV"),()=>{
+    const lines=history.map(s=>[s.time,...s.volts].join(","));
+    const link=el("a");link.download="omega-adc.csv";
+    link.href=URL.createObjectURL(new Blob(["UTC,A0_V,A1_V,A2_V,A3_V\n"+lines.join("\n")+"\n"],{type:"text/csv"}));
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+  });
+  const hide=()=>{if(document.hidden)stop();};
+  item.blur=stop;item.cleanup=()=>{closed=true;stop();document.removeEventListener("visibilitychange",hide);};
+  document.addEventListener("visibilitychange",hide);range.onchange=draw;address.onchange=()=>{stop();history.length=0;draw();};draw();
+  return card(t("Four-channel history"),block("stack",el("p","",t("Read A0–A3 from the selected ADC until you stop or leave the app.")),row(label(t("Samples"),range),record),rows,plot,caption,block("bar",clear,csv)));
 }

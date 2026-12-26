@@ -153,6 +153,7 @@ textarea{border:1px solid #bbb6d4;resize:vertical;border-radius:11px;background:
 .thermal{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;width:min(100%,24rem);margin:1rem auto}
 .thermal button{border:0;border-radius:4px;aspect-ratio:1;min-height:0;padding:0}
 .thermal+output{font:600 1rem/1.5 Manrope,system-ui,sans-serif}
+.adc-plot{width:100%;height:auto;max-width:800px;justify-self:center}
 .preview{display:block;width:min(100%,640px);height:auto;border-radius:12px}
 .measurement,.sample{overflow-wrap:anywhere}
 .box a{color:var(--accent);font-weight:700;padding:10px 4px}

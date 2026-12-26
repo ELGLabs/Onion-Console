@@ -173,6 +173,8 @@ async def main():
                     return {"pixels": [i / 4 + 18 for i in range(64)]}
                 return {"celsius": 25.08, "humidity": 48.3, "hPa": 1006.53}
             if req["kind"] in ["adc", "power"]:
+                if req["mode"] == "sample":
+                    return {"volts": [0.12, 0.5, 0.77, 2.86]}
                 return {"voltage": 2.86}
             if req["kind"] == "relay" and req["mode"] == "read":
                 return {"RELAY0": "ON", "RELAY1": "OFF"}
@@ -472,6 +474,21 @@ async def main():
                             "Read voltage" if name == "adc" else "Read battery"
                         )
                         await body.get_by_text("2.86 V", exact=True).wait_for()
+                        if name == "adc":
+                            await button("Start monitoring")
+                            await body.get_by_text(
+                                "Last 2 samples", exact=False
+                            ).wait_for()
+                            await button("Stop monitoring")
+                            assert await body.locator(".adc-plot").is_visible()
+                            async with page.expect_download() as export:
+                                await button("Download CSV")
+                            download = await export.value
+                            assert (
+                                (await download.path())
+                                .read_text()
+                                .startswith("UTC,A0_V,A1_V,A2_V,A3_V")
+                            )
                     if name == "temperature":
                         await button("Read temperature")
                         await body.get_by_text("23.42 °C", exact=True).wait_for()
@@ -523,7 +540,16 @@ async def main():
                     await shot("peripheral-" + name)
                     await button("Home")
                 print("Simulated expansion commands", len(expansion_calls))
-                assert len(expansion_calls) == 7
+                assert (
+                    len(
+                        [
+                            c
+                            for c in expansion_calls
+                            if c[-1] != "all" or c[0] != "adc-exp"
+                        ]
+                    )
+                    == 7
+                )
                 for width, height in [
                     (1440, 900),
                     (1024, 768),
