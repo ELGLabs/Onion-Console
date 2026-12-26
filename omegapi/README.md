@@ -22,8 +22,11 @@ The HTTP entry point redirects to HTTPS.
   for larger transfers. Hidden entries, links and device nodes are excluded.
 - **Wi-Fi → Scan networks** lists nearby networks on channels 1–11.
   The Omega keeps its local access point up during the scan. Saving a
-  network requires a Persistent card. **Apply changes** restarts the
-  radio and closes network sessions.
+  network requires a Persistent card. Select **Choose**, enter the
+  router passphrase and tap **Save network**. Select **Apply changes**
+  to restart Wi-Fi. Rejoin the Omega after the restart. **Internet
+  sharing** shows whether it has enabled IPv4 forwarding through the
+  router. Actual connectivity depends on the router and the radio link.
 - GPIO, PWM, LED and Arduino Dock actions call OmegaPI's hardware commands.
   Check your circuit before driving pins. The Dock reset and signature
   commands interrupt the current sketch. The web controls do not flash it.

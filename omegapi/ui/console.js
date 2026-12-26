@@ -351,18 +351,22 @@ async function statusApp(item){
 }
 
 
-async function wifi(item){
+async function wifi(item,pending=false){
   const net=data=>api("wifi",data);
   const {status,saved,ap}=await net({action:"overview"});
-  const refresh=()=>wifi(item);
+  const refresh=()=>wifi(item,pending);
   async function update(data){
-    await net(data);await refresh();notice("Saved. Apply changes when you are ready to reconnect.");
+    await net(data);
+    await wifi(item,true);
+    notice("Saved. Tap Apply changes to use the new settings.");
   }
-  const current=card("Current connections",details([["Local access point",status.ap||"Off"],["Router",status.station||"Not connected"],["SSH",status.ssh?"root@192.168.3.1":"Stopped"]]));
-  const changes=card("Apply saved networks",block("stack",el("p","",status.persistent?"Wi-Fi will restart and close the console. Reconnect to the access point after the board joins the router.":"Use a Persistent card to save profiles. For this RAM session, use omega wifi in Terminal."),
+  const sharing=status.sharing?"On via Wi-Fi":status.ap?"Local only":"Off";
+  const current=card("Current connections",details([["Local access point",status.ap||"Off"],["Router",status.station||"Not connected"],["Internet sharing",sharing],["SSH",status.ssh?"root@192.168.3.1":"Stopped"]]));
+  const applyHint=pending?"Saved changes are waiting. Apply them to restart Wi-Fi and reconnect.":"When the Omega joins a router, it shares the connection on its own Wi-Fi. Applying settings restarts Wi-Fi.";
+  const changes=card(pending?"Ready to apply":"Apply saved networks",block("stack",el("p","",status.persistent?applyHint:"Use a Persistent card to save profiles. For this RAM session, use omega wifi in Terminal."),
     btn("Refresh status",refresh)));
   if(status.persistent)changes.lastChild.append(btn("Apply changes",async()=>{
-    if(await dialog("Restart Wi-Fi?","This disconnects the console and SSH. Unsaved edits and terminal sessions will close. A missing router may delay the access point.","Restart Wi-Fi")){
+    if(await dialog("Restart Wi-Fi?","Save your work first. This closes the console and SSH. The Omega will try saved routers, then bring back its access point on the same channel. Reconnect to "+(ap.results[0]?.ssid||"the board")+" when it appears.","Restart Wi-Fi")){
       await net({action:"reload"});reset();notice("Reconnect to "+(ap.results[0]?.ssid||"the board")+" and sign in again.");
     }
   },"primary"));
@@ -378,7 +382,8 @@ async function wifi(item){
     if(isAP)form.append(label("Channel when offline",channel));
     const msg=el("p","error");msg.hidden=true;
     const submit=el("button","primary",isAP?"Save access point":"Save network");
-    form.append(el("small","","2.4 GHz · WPA2 Personal · 8–63 characters"),msg,submit);
+    form.append(el("small","","2.4 GHz · WPA2 Personal · 8–63 characters"),msg,submit,
+      el("small","","Save first, then tap Apply changes to restart Wi-Fi."));
     form.onsubmit=async e=>{
       e.preventDefault();submit.disabled=true;msg.hidden=true;
       try{await update({action:"set",role,ssid:name.value,password:password.value,...(isAP?{channel:Number(channel.value)}:{})});}
@@ -411,7 +416,11 @@ async function wifi(item){
   });
   if(!saved.results.length)profiles.append(row(el("small","","No saved routers.")));
   const scanBox=card("Nearby networks",block("stack",scan,matches));
-  area.prepend(scanBox);
+  if(pending){
+    area.firstChild.prepend(changes);
+    area.append(scanBox);
+    changes.scrollIntoView({block:"start"});
+  }else area.prepend(scanBox);
   if(status.persistent)area.append(block("split",card("Join a router",station.form),card("Local access point",hotspot.form)),profiles);
 }
 async function gpio(item){
