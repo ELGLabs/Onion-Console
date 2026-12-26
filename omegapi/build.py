@@ -71,10 +71,14 @@ def build():
         sources["omegapi/tests/" + src.name] = src
     version = json.loads((ROOT / "package.json").read_text())["version"]
     (out / "VERSION").write_text(version + "\n")
-    for name in ("index.html", "console.js", "console.css", "mark.svg"):
+    for name in ("index.html", "console.js", "console.css", "mark.svg", "locale.js"):
         src = ROOT / "ui" / name
         sources["omegapi/ui/" + name] = src
         shutil.copyfile(src, public / name)
+    for src in sorted((ROOT / "ui/assets").iterdir()):
+        if src.is_file() and src.suffix in (".webp", ".txt", ".woff2"):
+            sources["omegapi/ui/assets/" + src.name] = src
+            shutil.copyfile(src, public / src.name)
     catalog = []
     for kind in APPS:
         folder = UPSTREAM / ("onion-" + kind)
@@ -83,7 +87,6 @@ def build():
             raise ValueError(kind)
         for item in ("app.json", "icon.png"):
             sources[f"www/apps/{folder.name}/{item}"] = folder / item
-        shutil.copyfile(folder / "icon.png", public / (kind + ".png"))
         catalog.append(dict(id=kind, name=app["name"]))
     (public / "apps.json").write_text(json.dumps(catalog))
     dep = ROOT / "node_modules/@xterm"
@@ -100,6 +103,12 @@ def build():
     (public / "xterm.css").write_text(style)
     shutil.copyfile(ROOT.parent / "LICENSE", public / "LICENSE.txt")
     pack(public / "source.tar.gz", sources)
+    # Precompress static text on the build host. The board never runs gzip.
+    for p in sorted(public.iterdir()):
+        if p.suffix in (".js", ".css", ".json", ".svg", ".html"):
+            with p.with_name(p.name + ".gz").open("wb") as dest:
+                with gzip.GzipFile(filename="", mode="wb", fileobj=dest, mtime=0) as gz:
+                    gz.write(p.read_bytes())
     manifest = {
         p.name: hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(public.iterdir())

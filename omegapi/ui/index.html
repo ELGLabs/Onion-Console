@@ -3,53 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-  <meta name="theme-color" content="#102b36">
+  <meta name="theme-color" content="#382587">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title>OmegaPI Console</title>
-  <meta name="description" content="Manage your Onion Omega2 running Debian from its Wi-Fi access point.">
+  <meta name="description" content="Manage your Omega2 on its local Wi-Fi network.">
   <link rel="icon" href="./mark.svg">
-  <link rel="stylesheet" href="./console.css?v=0.4.2">
-  <link rel="stylesheet" href="./xterm.css">
-  <script src="./console.js?v=0.4.2-wifi" defer></script>
+  <link rel="stylesheet" href="./console.css">
+  <script src="./locale.js" defer></script>
+  <script src="./console.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<main id="main">
-  <div id="welcome">
+<a class="skip" href="#main" data-i18n>Skip to content</a>
+<main id="main" tabindex="-1">
+  <section id="welcome">
+    <img class="wallpaper" src="./sunset.webp" width="1600" height="640" alt="" fetchpriority="high">
+    <header class="top">
+      <div class="brand"><img src="./mark.svg" alt="" width="36" height="36">OmegaPI</div>
+      <button class="language" type="button" lang="vi" aria-label="Tiếng Việt">VI</button>
+    </header>
     <div class="login wrap" data-enter>
-      <div class="brand"><img src="./mark.svg" alt="" width="44" height="44">OmegaPI <span>Console</span></div>
       <form id="login">
-        <h1>Sign in to OmegaPI Console</h1>
-        <label>Username<input name="user" autocomplete="username" value="root" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
+        <h1>OmegaPI <span>Console</span></h1>
+        <label><span data-i18n>Username</span><input name="user" autocapitalize="none" autocomplete="username" spellcheck="false" value="root" required></label>
+        <label><span data-i18n>Password</span><input name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
         <p id="loginError" class="error" role="alert" hidden></p>
-        <button class="primary" type="submit">Sign in</button>
-        <details><summary>First time here?</summary>
-          <p>Choose a new root password over USB serial or SSH first. Use that password here.</p>
+        <button class="primary" type="submit"><span data-i18n>Sign in</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+        <details><summary data-i18n>First time here?</summary>
+          <p data-i18n>Set a new root password over USB serial or SSH, then sign in here.</p>
           <code>ssh root@192.168.3.1</code>
         </details>
       </form>
-      <div class="legal">Onion Console for Debian · <a href="./source.tar.gz" download>Source</a> · <a href="./LICENSE.txt">AGPLv3</a></div>
     </div>
-  </div>
+    <footer class="legal"><span>OmegaPI · Debian 12</span><a href="./source.tar.gz" download data-i18n>Source</a><a href="./LICENSE.txt">AGPLv3</a></footer>
+  </section>
   <div id="desktop" hidden>
-    <header><button class="brand" id="home" aria-label="Home"><img width="32" height="32" alt="" src="./mark.svg">OmegaPI</button>
-      <div id="network"></div><span id="host"></span><button id="out">Sign out</button>
+    <header class="top">
+      <button class="brand" id="home" aria-label="Home"><img width="34" height="34" alt="" src="./mark.svg">OmegaPI</button>
+      <div id="network"></div><span id="host"></span>
+      <button class="language" type="button" lang="vi" aria-label="Tiếng Việt">VI</button>
+      <button id="out" data-i18n>Sign out</button>
     </header>
     <div id="connection" role="status" hidden>
-      <span>Connection lost. Stay on the Omega Wi-Fi even without Internet.</span>
-      <button id="recheck">Retry connection</button>
+      <span data-i18n>Stay connected to the Omega Wi-Fi even without Internet.</span>
+      <button id="recheck" data-i18n>Retry connection</button>
     </div>
     <div class="shell">
       <nav id="dock" aria-label="Open apps"></nav>
       <div id="views">
         <section id="launcher" class="view">
-          <div class="home-heading"><div><div id="system"></div><h1>Applications</h1></div>
-          <button id="manage">Manage apps</button></div>
+          <div class="home-heading"><div><h1 data-i18n>Applications</h1><div id="system"></div></div>
+            <button id="manage" data-i18n>Manage apps</button>
+          </div>
           <div id="apps"></div>
-          <footer><span id="release"></span><a href="./source.tar.gz" download>Source</a>
-            <a href="./LICENSE.txt">AGPLv3</a><a href="./xterm-LICENSE.txt">xterm.js</a><a href="./addon-fit-LICENSE.txt">Fit</a></footer>
+          <footer><span id="release"></span><a href="./source.tar.gz" download data-i18n>Source</a>
+            <a href="./LICENSE.txt">AGPLv3</a><a href="./xterm-LICENSE.txt">xterm.js</a><a href="./addon-fit-LICENSE.txt">Fit</a>
+            <a href="./manrope-LICENSE.txt">Manrope</a><a href="./baloo-2-LICENSE.txt">Baloo 2</a>
+          </footer>
         </section>
       </div>
     </div>
@@ -57,5 +67,5 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
 <div class="toast" id="notice" role="status" hidden></div>
-<noscript>Enable JavaScript to use the local console.</noscript>
+<noscript>Enable JavaScript to use the console. Vui lòng bật JavaScript.</noscript>
 </body></html>

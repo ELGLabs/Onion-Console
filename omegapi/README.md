@@ -1,8 +1,8 @@
 # OmegaPI Console
 
 An offline port of Onion Console for Debian 12 on the Omega2+ and Omega2S+.
-The launcher uses the original application manifests and icons with a new
-client for current browsers. The server uses PAM, HTTPS and the separate
+The launcher uses the original application manifests and lightweight SVG icons.
+Choose **VI** or **EN** in the header to switch languages. The server uses PAM, HTTPS and the separate
 `omega` command. The original Polymer and OpenWrt RPC services are not run.
 
 ## Open the console
@@ -45,8 +45,13 @@ without Node. OmegaPI integrates `dist/` with `python3-tornado`,
 See [OmegaPI](https://github.com/ELGLabs/OmegaPI) for the full image.
 
 The **Source** link gives the corresponding console sources, build scripts,
-unmodified Onion assets, dependency lock and license. The original app
+Onion manifests, dependency lock and license. The original app
 names and icons come from [OnionIoT/Onion-Console](https://github.com/OnionIoT/Onion-Console)
 under the repository's [AGPLv3](../LICENSE). The Debian port was modified
 by ELGLabs in December 2026. The bundled xterm.js and Fit addon retain
 their MIT notices. This is an independent port.
+
+
+## Offline assets
+
+The dashboard uses an original sunset illustration bundled as a WebP. Manrope and Baloo 2 are distributed under the SIL Open Font License. Their copyright notices and licenses are included in `ui/assets/`. Interface text, icons, Vietnamese glyphs, fonts and scripts load directly from the Omega. The build precompresses text so the MIPS CPU only reads the requested representation. The terminal emulator loads when Terminal opens.

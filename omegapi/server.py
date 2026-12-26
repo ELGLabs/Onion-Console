@@ -207,9 +207,18 @@ class Static(Handler):
         self.set_header(
             "Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream"
         )
-        if name.endswith((".js", ".png", ".svg", ".css")):
+        gzipped = name + ".gz" in self.settings["assets"]
+        if gzipped:
+            self.set_header("Vary", "Accept-Encoding")
+            if "gzip" in {
+                enc.strip()
+                for enc in self.request.headers.get("Accept-Encoding", "").split(",")
+            }:
+                path = path.with_name(name + ".gz")
+                self.set_header("Content-Encoding", "gzip")
+        if name.endswith((".js", ".png", ".svg", ".css", ".webp", ".woff2")):
             self.set_header("Cache-Control", "private, no-cache")
-            self.set_header("Etag", '"' + self.settings["assets"][name] + '"')
+            self.set_header("Etag", '"' + self.settings["assets"][path.name] + '"')
             if self.check_etag_header():
                 self.set_status(304)
                 return
