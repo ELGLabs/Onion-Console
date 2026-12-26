@@ -131,7 +131,31 @@ class WorkspaceTests(unittest.TestCase):
             workspace.get("data", True)
         self.assertEqual(workspace.get("data"), b"a\x00b")
 
-    def test_pins_and_dock(self):
+    def test_shared_pins_and_led(self):
+        with patch.object(
+            device, "pin_modes", return_value={"pwm0": "gpio", "uart2": "uart"}
+        ):
+            self.assertIn(18, device.hardware()["pins"])
+            self.assertNotIn(20, device.hardware()["pins"])
+            self.assertEqual(
+                device.hardware_command(dict(kind="gpio", pin=18, mode="get")),
+                ["gpio", "get", "18"],
+            )
+        self.assertEqual(
+            device.hardware_command(dict(kind="led", mode="timer", on=75, off=120)),
+            ["led", "timer", "--on-ms", "75", "--off-ms", "120"],
+        )
+        for data in (
+            dict(mode="timer", on=0),
+            dict(mode="timer", off=False),
+            dict(mode="morse", message="!" * 3),
+            dict(mode="morse", message=" " * 4),
+        ):
+            with self.assertRaises(ValueError):
+                device.hardware_command(dict(kind="led", **data))
+
+    @patch.object(device, "pin_modes", return_value={"pwm0": "pwm", "uart2": "uart"})
+    def test_pins_and_dock(self, _modes):
         self.assertEqual(
             device.hardware_command(dict(kind="gpio", pin=14, mode="get")),
             ["gpio", "get", "14"],

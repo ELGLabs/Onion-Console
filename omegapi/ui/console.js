@@ -499,10 +499,24 @@ async function wifi(item,pending=false){
 }
 async function gpio(item){
   const data=await api("hardware");
-  const light=card(t("System LED"),block("bar",...["on","off","heartbeat","timer"].map(mode=>btn(t(mode),async()=>{
-    await api("control",{kind:"led",mode});notice(t("LED set to {0}.",t(mode)));
-  }))));
-  const pins=card(t("General GPIOs"),el("p","",t("Only the eight general pins are listed. Check the circuit before driving a pin.")));
+  const light=card(t("System LED"),block("bar",...["on","off","heartbeat"].map(mode=>btn(t(mode),()=>led(mode)))));
+  async function led(mode,options={}){
+    const buttons=light.querySelectorAll("button");
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      await api("control",{kind:"led",mode,...options});
+      notice(mode==="morse"?t("Message complete."):t("LED set to {0}.",t(mode)));
+    }finally{buttons.forEach(b=>b.disabled=false);}
+  }
+  const on=field("number",500),off=field("number",120),message=field("text","SOS");
+  for(const num of [on,off]){num.min=1;num.max=60000;}
+  message.maxLength=8;message.pattern="[a-zA-Z0-9 ]{1,8}";
+  light.append(row(label(t("On (ms)"),on),label(t("Off (ms)"),off),btn(t("timer"),async()=>{
+    if(on.reportValidity()&&off.reportValidity())await led("timer",{on:Number(on.value),off:Number(off.value)});
+  })),row(label(t("Morse (A–Z, 0–9)"),message),btn(t("Blink once"),async()=>{
+    if(message.reportValidity())await led("morse",{message:message.value});
+  })));
+  const pins=card(t("General GPIOs"),el("p","",t("Shared pins appear in GPIO mode. Check your circuit before driving a pin.")),btn(t("Refresh pins"),()=>gpio(item)));
   for(const pin of data.pins){
     const state=tag(t(data.modes[pin]),false);
     const action=async(mode,value)=>{
@@ -531,7 +545,7 @@ async function pwm(item){
   for(const [channel,pad] of [[0,18],[2,20],[3,21]]){
     const hz=field("number",1000),duty=field("number",50);hz.min=10;hz.max=1000000;duty.min=0;duty.max=100;
     const apply=async mode=>{
-      if(mode==="set"&&!await dialog(t("Enable PWM on GPIO{0}?",pad),hz.value+" Hz at "+duty.value+"% duty cycle.",t("Enable PWM")))return;
+      if(mode==="set"&&(!hz.reportValidity()||!duty.reportValidity()||!await dialog(t("Enable PWM on GPIO{0}?",pad),t("{0} Hz at {1}% duty cycle.",hz.value,duty.value),t("Enable PWM"))))return;
       await api("control",{kind:"pwm",mode,channel,hz:Number(hz.value),percent:Number(duty.value)});notice(t("PWM{0} updated.",channel));
     };
     channels.append(card("PWM"+channel+" · GPIO"+pad,block("stack",label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),block("bar",btn(t("Enable"),()=>apply("set"),"primary"),btn(t("Disable"),()=>apply("off"))))));

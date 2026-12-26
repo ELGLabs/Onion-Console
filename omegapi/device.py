@@ -14,6 +14,7 @@ from pathlib import Path
 OMEGA = "/usr/local/sbin/omega"
 RUN = Path("/run/omegapi")
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
+SHARED = {18: "pwm0", 20: "uart2", 21: "uart2"}
 PWM = {0: 18, 2: 20, 3: 21}
 MUX = {"uart2": ("uart", "gpio", "pwm23"), "pwm0": ("pwm", "gpio")}
 MOUNTS = Path("/proc/mounts")
@@ -122,11 +123,29 @@ def hardware_command(form):
     kind = form.get("kind")
     mode = form.get("mode")
     if kind == "gpio" and mode in ("get", "input", "direction", "release", "set"):
-        pin = number(form.get("pin"), PINS)
+        pin = number(form.get("pin"), available_pins(pin_modes()))
         return ["gpio", mode, pin] + (
             [number(form.get("value"), (0, 1))] if mode == "set" else []
         )
-    if kind == "led" and mode in ("on", "off", "heartbeat", "timer"):
+    if kind == "led" and mode == "timer":
+        return [
+            "led",
+            "timer",
+            "--on-ms",
+            number(form.get("on", 500), range(1, 60001)),
+            "--off-ms",
+            number(form.get("off", 500), range(1, 60001)),
+        ]
+    if kind == "led" and mode == "morse":
+        message = form.get("message")
+        if (
+            not isinstance(message, str)
+            or not re.fullmatch(r"[a-zA-Z0-9 ]{1,8}", message)
+            or not message.strip()
+        ):
+            raise ValueError("Use up to eight letters A-Z or digits.")
+        return ["led", "morse", message, "--unit-ms", "80"]
+    if kind == "led" and mode in ("on", "off", "heartbeat"):
         return ["led", mode]
     if (
         kind == "mux"
@@ -155,18 +174,30 @@ def hardware_command(form):
     raise ValueError("Unsupported hardware command")
 
 
+def pin_modes():
+    return {
+        group: read("/sys/bus/platform/devices/omega-mux-" + group + "/mode")
+        for group in MUX
+    }
+
+
+def available_pins(modes):
+    return sorted(
+        [*PINS, *(p for p, group in SHARED.items() if modes.get(group) == "gpio")]
+    )
+
+
 def hardware():
+    mux = pin_modes()
+    pins = available_pins(mux)
     return dict(
-        pins=list(PINS),
-        mux={
-            group: read("/sys/bus/platform/devices/omega-mux-" + group + "/mode")
-            for group in MUX
-        },
+        pins=pins,
+        mux=mux,
         led=read("/sys/class/leds/amber:system/brightness"),
         dock=Path("/dev/ttyS1").exists(),
         modes={
             str(pin): read(f"/sys/class/gpio/gpio{pin}/direction", "unclaimed")
-            for pin in PINS
+            for pin in pins
         },
     )
 
