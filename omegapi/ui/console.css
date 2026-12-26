@@ -154,6 +154,13 @@ textarea{border:1px solid #bbb6d4;resize:vertical;border-radius:11px;background:
 .thermal button{border:0;border-radius:4px;aspect-ratio:1;min-height:0;padding:0}
 .thermal+output{font:600 1rem/1.5 Manrope,system-ui,sans-serif}
 .adc-plot{width:100%;height:auto;max-width:800px;justify-self:center}
+@media(min-width:961px){
+  .home-heading{min-height:clamp(158px,23vh,260px);padding-block:24px}
+  #launcher:before{height:clamp(190px,27vh,292px);width:clamp(475px,52vw,730px)}
+  #apps{gap:clamp(6px,1.4vh,16px) 12px;padding-block:8px 18px}
+  #apps button{min-height:clamp(100px,13vh,124px);padding-block:8px}
+  #apps .glyph{width:clamp(54px,7.4vh,70px);height:clamp(54px,7.4vh,70px);border-radius:27%}
+}
 .preview{display:block;width:min(100%,640px);height:auto;border-radius:12px}
 .measurement,.sample{overflow-wrap:anywhere}
 .box a{color:var(--accent);font-weight:700;padding:10px 4px}

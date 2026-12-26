@@ -559,6 +559,8 @@ async def main():
                     (320, 700),
                 ]:
                     await page.set_viewport_size({"width": width, "height": height})
+                    await button("Home")
+                    assert await page.locator("#launcher").evaluate("node => node.scrollTop === 0")
                     await shot("home-" + str(width))
                     for name in (
                         "Wi-Fi",

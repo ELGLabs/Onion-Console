@@ -165,6 +165,7 @@ function show(id){
   if(active!==id){$("#notice").hidden=true;views.get(active)?.blur?.();}
   active=id;
   $("#launcher").hidden=id!=="home";
+  if(id==="home")$("#launcher").scrollTop=0;
   for(const [key,item] of views)item.view.hidden=id!==key;
   for(const [key,n] of shortcuts)n.setAttribute("aria-current",String(key===id));
   shortcuts.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"});
