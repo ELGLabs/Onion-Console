@@ -20,6 +20,9 @@ function btn(text,fn,cls=""){
   return n;
 }
 const glyphs={
+  webcam:["M3 7h12v11H3z M15 10l6-3v11l-6-3z M6 4h6","#7999ff","#3847ad"],
+  gps:["M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0","#fb9382","#c43b72"],
+  serial:["M4 5h16l2 4-3 9H5L2 9z M7 10h.1 M12 10h.1 M17 10h.1 M9 14h.1 M15 14h.1","#5c9cdb","#274a83"],
   oled:["M3 4h18v13H3z M8 21h8 M12 17v4 M7 9h10 M7 12h5","#55bad9","#1362ad"],
   relay:["M4 6h6v12H4z M14 6h6v12h-6z M7 3v3 M17 3v3 M7 18v3 M17 18v3 M7 10h.1 M17 14h.1","#ffa183","#d3455e"],
   servo:["M4 5h16v14H4z M8 9h8 M8 12h8 M8 15h8 M1 8h3 M1 12h3 M1 16h3 M20 8h3 M20 12h3 M20 16h3","#c47ce4","#7d40b6"],
@@ -155,7 +158,7 @@ function shortcut(id,label){
   $("#dock").append(n);shortcuts.set(id,n);
 }
 function show(id){
-  if(active!==id)$("#notice").hidden=true;
+  if(active!==id){$("#notice").hidden=true;views.get(active)?.blur?.();}
   active=id;
   $("#launcher").hidden=id!=="home";
   for(const [key,item] of views)item.view.hidden=id!==key;
@@ -230,7 +233,7 @@ async function enter(){
     ["terminal",null,terminal],["editor",t("Files & Editor"),files],["wifi","Wi-Fi",wifi],
     ["gpio",null,gpio],["pwm",null,pwm],["dock","Arduino Dock",dock],["status",t("System"),statusApp],
     ["settings",null,settings],["calculator",null,calculator],["resistor-calculator",null,resistor],
-    ...Object.entries({oled:"OLED Control",relay:"Relay Control",servo:"PWM Expansion",adc:"Sensor Monitor",power:"Power Dock 2",temperature:"1-Wire"})
+    ...Object.entries({oled:"OLED Control",relay:"Relay Control",servo:"PWM Expansion",adc:"Sensor Monitor",power:"Power Dock 2",temperature:"1-Wire",webcam:"Webcam",gps:"GPS",serial:"Serial monitor"})
       .map(([id,name])=>[id,t(name),item=>loadPeripheral(item,id)])]){
     catalog.set(id,{name:name||t(names.get(id)),start});
   }

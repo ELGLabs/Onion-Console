@@ -31,6 +31,8 @@ async function peripheral(item,kind){
   const ports=await api("ports"), body=item.body;
   if(!body.isConnected)return;
   const refresh=btn(t("Refresh devices"),()=>peripheral(item,kind));
+  if(kind==="webcam")return cameraView(item,ports,refresh);
+  if(kind==="gps"||kind==="serial")return serialView(item,kind,ports,refresh);
   const shell=block("stack");
   body.replaceChildren(shell);
   const output=el("output","measurement",t("No readings yet."));
@@ -118,4 +120,87 @@ async function peripheral(item,kind){
     }
     shell.append(sensors);
   }
+}
+Object.assign(vi,{
+"Connect a USB webcam with MJPEG support, then refresh.":"Cắm webcam USB hỗ trợ MJPEG rồi cập nhật thiết bị.",
+"Take photo":"Chụp ảnh","Live view":"Xem trực tiếp","Stop preview":"Dừng xem","Download photo":"Tải ảnh xuống",
+"USB camera":"Camera USB","The preview stops when you switch apps. Nothing is saved on the board.":"Xem trực tiếp dừng khi chuyển ứng dụng. Ảnh không được lưu trên bo.",
+"One frame at a time.":"Tải từng khung hình.","Camera timed out.":"Camera phản hồi quá chậm.","Camera is busy.":"Camera đang bận.",
+"Check the camera connection and MJPEG support.":"Kiểm tra kết nối camera và khả năng hỗ trợ MJPEG.",
+"Connect the GPS Expansion to USB.":"Cắm bo GPS vào USB.","Read fix":"Đọc vị trí",
+"No satellite fix yet. Try again with a clear view of the sky.":"Chưa định vị được. Hãy thử lại ở nơi thoáng trời.",
+"Latitude":"Vĩ độ","Longitude":"Kinh độ","Satellites":"Vệ tinh","Altitude":"Độ cao","Serial port":"Cổng nối tiếp",
+"Read sample":"Đọc mẫu","Baud rate":"Tốc độ baud","No serial data received.":"Chưa nhận được dữ liệu nối tiếp.",
+"Only read a port that is free. A sample consumes data that another reader may need.":"Chỉ đọc cổng đang trống. Dữ liệu mẫu đã đọc sẽ không còn cho ứng dụng khác.",
+"GPS data stays on your local network.":"Dữ liệu GPS chỉ ở trong mạng nội bộ.",
+"Start preview":"Bắt đầu xem","Capture in progress…":"Đang chụp ảnh…","Serial sample":"Mẫu dữ liệu nối tiếp"
+});
+function cameraView(item,ports,refresh){
+  if(!ports.camera){
+    item.body.replaceChildren(card(t("USB camera"),el("p","",t("Connect a USB webcam with MJPEG support, then refresh.")),refresh));return;
+  }
+  let url="",active=false,timer,busy=false,closed=false;
+  const frame=el("img","preview");frame.alt=t("USB camera");frame.hidden=true;
+  const state=el("p","",""),save=el("a","",t("Download photo"));
+  save.download="omega.jpg";save.hidden=true;
+  const stop=()=>{
+    active=false;clearTimeout(timer);play.textContent=t("Live view");
+  };
+  const capture=async()=>{
+    if(busy||closed)return;
+    busy=true;single.disabled=true;
+    if(!url)state.textContent=t("Capture in progress…");
+    try{
+      const image=await api("camera",{confirm:true},true);
+      if(closed)return;
+      if(url)URL.revokeObjectURL(url);
+      url=URL.createObjectURL(image);frame.src=url;save.href=url;
+      frame.hidden=save.hidden=false;state.textContent=size(image.size);
+    }catch(e){stop();state.textContent=e.message;}
+    finally{busy=false;single.disabled=active;}
+    if(active&&!closed)timer=setTimeout(capture,600);
+  };
+  const single=btn(t("Take photo"),capture,"primary");
+  const play=btn(t("Live view"),()=>{
+    if(active){stop();single.disabled=busy;return;}
+    if(busy)return;
+    active=true;play.textContent=t("Stop preview");capture();
+  });
+  const hide=()=>{if(document.hidden||item.view.hidden){stop();single.disabled=busy;}};
+  document.addEventListener("visibilitychange",hide);
+  item.blur=()=>{stop();single.disabled=busy;};
+  item.cleanup=()=>{closed=true;stop();document.removeEventListener("visibilitychange",hide);if(url)URL.revokeObjectURL(url);};
+  item.body.replaceChildren(card(t("USB camera"),block("stack",
+    el("p","",t("The preview stops when you switch apps. Nothing is saved on the board.")),
+    block("bar",single,play,save),state,frame)));
+}
+
+function serialView(item,kind,ports,refresh){
+  const gps=kind==="gps";
+  if(gps&&!ports.gps){
+    item.body.replaceChildren(card("GPS",el("p","",t("Connect the GPS Expansion to USB.")),refresh));return;
+  }
+  const form=block("stack",el("p","",gps?t("GPS data stays on your local network."):t("Only read a port that is free. A sample consumes data that another reader may need.")));
+  const baud=select([1200,2400,4800,9600,19200,38400,57600,115200,230400],9600);
+  const port=select(["UART1 · Arduino Dock","UART2"],"UART1 · Arduino Dock");
+  if(!gps)form.append(label(t("Serial port"),port));
+  form.append(label(t("Baud rate"),baud));
+  const data=block("stack");
+  const read=btn(gps?t("Read fix"):t("Read sample"),async()=>{
+    const params={port:gps?"gps":port.selectedIndex?"uart2":"dock",baud:Number(baud.value),confirm:true};
+    data.replaceChildren(el("p","",t("Loading…")));
+    try{
+      const sample=await api("serial",params);
+      if(gps){
+        if(!sample.signal){data.replaceChildren(el("p","",t("No satellite fix yet. Try again with a clear view of the sky.")));return;}
+        const rows=[[t("Latitude"),sample.latitude],[t("Longitude"),sample.longitude]];
+        if(sample.altitude!=null)rows.push([t("Altitude"),sample.altitude+" m"]);
+        if(sample.satellites!=null)rows.push([t("Satellites"),sample.satellites]);
+        if(sample.utc)rows.push(["UTC",sample.utc]);
+        data.replaceChildren(details(rows));
+      }else data.replaceChildren(el("pre","sample",sample.text||t("No serial data received.")));
+    }catch(e){data.replaceChildren(el("p","error",e.message));}
+  },"primary");
+  form.append(read,data);
+  item.body.replaceChildren(card(gps?"GPS":t("Serial monitor"),form));
 }

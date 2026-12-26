@@ -354,3 +354,42 @@ def temperature(name):
     if not result:
         raise ValueError("No valid temperature sample.")
     return {"celsius": int(result[1]) / 1000}
+
+
+async def serial_read(data):
+    port = data.get("port")
+    if data.get("confirm") is not True or port not in ("gps", "dock", "uart2"):
+        raise ValueError("Select a serial port and confirm the read.")
+    rate = number(
+        data.get("baud", 9600),
+        (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400),
+    )
+    return json.loads(
+        await execute(
+            port, "--baud", rate, binary="/usr/local/sbin/omega-serial", timeout=12
+        )
+    )
+
+
+async def camera():
+    proc = await asyncio.create_subprocess_exec(
+        "/usr/local/sbin/omega-camera",
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        image, _ = await asyncio.wait_for(proc.communicate(), 9)
+    except (TimeoutError, asyncio.CancelledError):
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+        raise ValueError("Camera timed out.") from None
+    if (
+        proc.returncode
+        or len(image) > 1024 * 1024
+        or not image.startswith(b"\xff\xd8")
+        or not image.endswith(b"\xff\xd9")
+    ):
+        raise ValueError("Check the camera connection and MJPEG support.")
+    return image

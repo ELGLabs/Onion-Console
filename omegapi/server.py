@@ -37,7 +37,7 @@ MAX_AGE = 3600
 MAX_BODY = 1536 * 1024
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; font-src 'self'; connect-src 'self' wss://192.168.3.1; "
+    "img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://192.168.3.1; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
 )
 
@@ -177,6 +177,8 @@ class Handler(web.RequestHandler):
                 "ports",
                 "expansion",
                 "temperature",
+                "serial",
+                "camera",
                 "files",
                 "read",
                 "save",
@@ -310,6 +312,18 @@ class API(Handler):
             return await device.expansion(data)
         if action == "temperature":
             return await asyncio.to_thread(device.temperature, data.get("sensor"))
+        if action == "serial":
+            return await device.serial_read(data)
+        if action == "camera":
+            if data.get("confirm") is not True:
+                raise ValueError("Confirm camera capture.")
+            if self.settings["camera"].locked():
+                raise web.HTTPError(409, reason="Camera is busy.")
+            async with self.settings["camera"]:
+                image = await device.camera()
+            self.set_header("Content-Type", "image/jpeg")
+            self.finish(image)
+            return None
         if action == "control":
             cmd = device.hardware_command(data)
             return {"output": await device.execute(*cmd), "hardware": device.hardware()}
@@ -476,6 +490,7 @@ def application():
         ],
         sessions=Sessions(),
         wifi=device.NetworkRequests(),
+        camera=asyncio.Lock(),
         assets=json.loads((BASE / "assets.json").read_text()),
         websocket_max_message_size=16384,
         websocket_ping_interval=30,
