@@ -2,16 +2,16 @@
 <html lang="en" data-type="software">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#102b36">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title>OmegaPI Console</title>
   <meta name="description" content="Manage your Onion Omega2 running Debian from its Wi-Fi access point.">
   <link rel="icon" href="./mark.svg">
-  <link rel="stylesheet" href="./console.css">
+  <link rel="stylesheet" href="./console.css?v=0.4.1">
   <link rel="stylesheet" href="./xterm.css">
-  <script src="./console.js" defer></script>
+  <script src="./console.js?v=0.4.1" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -37,6 +37,10 @@
     <header><button class="brand" id="home" aria-label="Home"><img width="32" height="32" alt="" src="./mark.svg">OmegaPI</button>
       <div id="network"></div><span id="host"></span><button id="out">Sign out</button>
     </header>
+    <div id="connection" role="status" hidden>
+      <span>Connection lost. Stay on the Omega Wi-Fi even without Internet.</span>
+      <button id="recheck">Retry connection</button>
+    </div>
     <div class="shell">
       <nav id="dock" aria-label="Open apps"></nav>
       <div id="views">

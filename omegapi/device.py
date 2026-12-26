@@ -102,7 +102,11 @@ async def execute(*args, req=None, timeout=25):
         raise ValueError(
             messages[-1]
             if messages
-            else "Board operation failed. Check the device and pin mode."
+            else (
+                "Wi-Fi operation failed. Check the radio status."
+                if args[0] == "wifi"
+                else "Board operation failed. Check the device and pin mode."
+            )
         )
     return out.decode(errors="replace").strip()
 
@@ -185,6 +189,7 @@ async def network(form):
     role = form.get("role", "station")
     if role not in ("station", "ap") or action not in (
         "list",
+        "overview",
         "status",
         "scan",
         "priority",

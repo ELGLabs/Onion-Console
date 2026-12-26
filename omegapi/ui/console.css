@@ -43,7 +43,7 @@ summary{min-height:44px;color:var(--teal);font-size:.94rem;padding:5px 0;font-we
 details p{margin:5px 0 9px;font-size:.92rem}
 .legal{text-align:center;font-size:.84rem;color:#dbefec}
 .legal a,footer a{display:inline-flex;align-items:center;min-height:44px;padding:0 .25rem}
-#desktop{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+#desktop{height:100vh;height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
 header{display:flex;align-items:center;gap:1rem;padding:8px 22px;background:#091d28ba;border-bottom:1px solid #ffffff26;min-height:64px}
 header button,.home-heading button,#dock button,.termbar button{background:none;border:1px solid #ffffff45;color:white}
 header button:hover,.home-heading button:hover,#dock button:hover,.termbar button:hover{background:#ffffff20;border-color:#ffffff9c}
@@ -170,3 +170,18 @@ input,select,textarea{font-size:16px}
 #dock button{flex-shrink:0}
 #dock{max-width:100%}
 #views{overflow:hidden}
+
+.shell{grid-row:3}
+#connection{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 16px;color:#fff3d2;background:#563804;font-size:.94rem}
+#recheck{flex:none;color:#142f3a}
+#connection span{overflow-wrap:anywhere}
+.content{overscroll-behavior:contain}
+.bar,.row,.stack,form{min-width:0}
+button{touch-action:manipulation}
+@media(max-width:610px){
+  #connection{font-size:.85rem;gap:6px;padding:8px}
+  #recheck{padding:6px 9px;max-width:120px}
+  .termbar{gap:5px;padding:5px 8px}
+  .termbar button{padding:5px 10px}
+  .termHint{padding:6px 12px}
+}

@@ -44,18 +44,69 @@ function dialog(title,desc,action="Continue",field="",value=""){
   d.replaceChildren(form);d.returnValue="cancel";d.showModal();(field?input:cancel).focus();
   return new Promise(resolve=>{d.onclose=()=>resolve(d.returnValue==="ok"?(field?input.value:true):null);});
 }
-async function api(action,data={},download=false){
-  const response=await fetch("/api/"+action,{method:"POST",credentials:"same-origin",cache:"no-store",
-    headers:{"Content-Type":"application/json","X-Omega":"console"},body:JSON.stringify(data)});
-  if(response.status===401 && action!=="login")reset();
-  if(!response.ok){
-    const body=await response.json().catch(()=>({}));
-    throw new Error(body.error||"The board could not complete that operation.");
-  }
-  return download?response.blob():response.json();
+// Reuse the board's HTTPS connection on Android. A dropped response never
+// means a write failed, so automatic retries are limited to read operations.
+const reads=new Set(["status","session","hardware","files","read","download"]);
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const linkAdvice="Stay on the Omega Wi-Fi even without Internet. Check the certificate at https://192.168.3.1/ and try again.";
+function connectionState(ok){
+  const banner=$("#connection");
+  if(banner)banner.hidden=ok;
 }
+class ResponseError extends Error{
+  constructor(status,message){super(message);this.status=status;}
+}
+async function request(url,options,safe,decode,timeout){
+  const attempts=safe?3:1;
+  for(let index=0;index<attempts;index++){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),timeout);
+    try{
+      const reply=await fetch(url,{...options,signal:controller.signal,credentials:"same-origin",cache:"no-store"});
+      if(!reply.ok){
+        const body=await reply.json().catch(()=>({}));
+        throw new ResponseError(reply.status,body.error||"Request failed (HTTP "+reply.status+").");
+      }
+      const result=await decode(reply);
+      connectionState(true);
+      return result;
+    }catch(error){
+      if(error instanceof ResponseError){
+        if(index+1<attempts&&[502,503,504].includes(error.status)){
+          await sleep(450*(index+1));continue;
+        }
+        throw error;
+      }
+      if(index+1<attempts){await sleep([450,1200][index]);continue;}
+      connectionState(false);
+      let msg=error.name==="AbortError"?"Board response timed out. ":"Connection to the board was interrupted. ";
+      if(!safe)msg+="Check whether the last action completed before repeating it. ";
+      throw new Error(msg+linkAdvice);
+    }finally{clearTimeout(timer);}
+  }
+}
+async function api(action,data={},download=false){
+  const safe=reads.has(action)||(action==="wifi"&&["list","status","overview","info"].includes(data.action))||
+    (action==="control"&&data.kind==="gpio"&&["get","direction"].includes(data.mode));
+  const options={method:"POST",headers:{"Content-Type":"application/json","X-Omega":"console"},body:JSON.stringify(data)};
+  try{
+    return await request("/api/"+action,options,safe,r=>download?r.blob():r.json(),safe?23000:50000);
+  }catch(e){
+    if(e.status===401&&action!=="login"&&user){
+      reset();
+      const msg=$("#loginError");msg.hidden=false;msg.textContent="Session expired. Sign in again.";
+    }
+    throw e;
+  }
+}
+function reconnect(){
+  if(!user)return;
+  api("session").then(()=>notice("Connected to the Omega.")).catch(e=>{if(user)notice(e.message);});
+}
+
 function reset(){
   user=false;
+  connectionState(true);
   clearInterval(sessionTimer);
   for(const item of views.values()){item.cleanup?.();item.view.remove();}
   views.clear();shortcuts.clear();active="";
@@ -84,7 +135,11 @@ async function closeApp(id){
   shortcuts.get(id)?.remove();shortcuts.delete(id);show("home");
 }
 async function openApp(id){
-  if(id==="home"||views.has(id)){show(id);return;}
+  if(id==="home"||views.has(id)){
+    show(id);
+    if(views.get(id)?.failed)await views.get(id).retry();
+    return;
+  }
   const app=catalog.get(id);
   const title=el("h2","",app.name);
   const top=block("title",icon(id,true),title,btn("Close",()=>closeApp(id)));
@@ -92,10 +147,12 @@ async function openApp(id){
   view.append(top,body);$("#views").append(view);shortcut(id,app.name);
   const item={body,view};views.set(id,item);show(id);
   async function render(){
+    item.failed=false;
     body.replaceChildren(el("p","","Loading…"));
     try{await app.start(item);}
-    catch(e){body.replaceChildren(block("box stack",el("p","error",e.message),btn("Try again",render)));}
+    catch(e){item.failed=true;body.replaceChildren(block("box stack",el("p","error",e.message),btn("Try again",render)));}
   }
+  item.retry=render;
   await render();
 }
 
@@ -129,7 +186,8 @@ function updateStatus(s){
 }
 async function enter(){
   reset();
-  const [s,list]=await Promise.all([api("status"),fetch(base+"apps.json").then(r=>r.json())]);
+  const s=await api("status");
+  const list=await request(base+"apps.json",{},true,r=>r.json(),12000);
   const names=new Map(list.map(a=>[a.id,a.name]));
   for(const [id,name,start] of [
     ["terminal",null,terminal],["editor","Files & Editor",files],["wifi","Wi-Fi",wifi],
@@ -139,7 +197,7 @@ async function enter(){
   }
   user=true;updateStatus(s);shortcut("home","Applications");launcher();show("home");
   $("#desktop").hidden=false;$("#welcome").hidden=true;
-  sessionTimer=setInterval(()=>api("session").catch(()=>{}),30000);
+  sessionTimer=setInterval(()=>{if(!document.hidden)api("session").catch(()=>{});},30000);
 }
 $("#login").onsubmit=async e=>{
   e.preventDefault();const f=e.target,b=f.querySelector("button"),msg=$("#loginError");msg.hidden=true;b.disabled=true;
@@ -147,6 +205,9 @@ $("#login").onsubmit=async e=>{
   catch(error){msg.textContent=error.message;msg.hidden=false;}
   finally{f.elements.password.value="";b.disabled=false;}
 };
+$("#recheck").onclick=reconnect;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user)api("session").catch(()=>{});});
+window.addEventListener("online",()=>{if(user)api("session").catch(()=>{});});
 $("#home").onclick=()=>show("home");
 $("#manage").onclick=manageApps;
 $("#out").onclick=async()=>{
@@ -195,10 +256,14 @@ async function terminal(item){
   const connect=()=>{
     if(socket && socket.readyState<2)return;
     term.reset();indicator.textContent="Connecting…";
-    socket=new WebSocket("wss://"+location.host+"/terminal");socket.binaryType="arraybuffer";
+    socket=new WebSocket("wss://"+location.host+"/terminal");
+    socket.binaryType="arraybuffer";
     socket.onopen=()=>{indicator.textContent="Connected";item.warning="Closing the terminal ends this login.";resize();term.focus();};
     socket.onmessage=e=>term.write(new Uint8Array(e.data));
-    socket.onclose=()=>{indicator.textContent="Disconnected";item.warning="";};
+    socket.onclose=e=>{
+      indicator.textContent=e.code===4001?"Session expired":e.code===1000?"Signed out":"Disconnected. Check Wi-Fi and reconnect.";
+      item.warning="";
+    };
   };
   term.onData(send);
   const key=(name,code)=>btn(name,()=>{send(code);term.focus();});
@@ -227,8 +292,11 @@ async function files(item){
     let data=create?{text:""}:await api("read",{path:full});
     const text=el("textarea");text.value=data.text;text.spellcheck=false;text.setAttribute("aria-label","File contents");
     const save=btn("Save file",async()=>{
-      const update=await api("save",{path:full,text:text.value,revision:data.revision});
-      data.revision=update.revision;data.text=text.value;item.warning="";notice("File saved.");
+      const submitted=text.value;
+      const update=await api("save",{path:full,text:submitted,revision:data.revision});
+      data.revision=update.revision;data.text=submitted;
+      item.warning=text.value===submitted?"":"You have unsaved changes.";
+      notice(item.warning?"Saved. Newer edits are still unsaved.":"File saved.");
     },"primary");
     text.oninput=()=>item.warning="You have unsaved changes.";
     text.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();save.click();}};
@@ -285,7 +353,7 @@ async function statusApp(item){
 
 async function wifi(item){
   const net=data=>api("wifi",data);
-  const status=await net({action:"status"}), saved=await net({action:"list"}), ap=await net({action:"list",role:"ap"});
+  const {status,saved,ap}=await net({action:"overview"});
   const refresh=()=>wifi(item);
   async function update(data){
     await net(data);await refresh();notice("Saved. Apply changes when you are ready to reconnect.");
@@ -299,7 +367,7 @@ async function wifi(item){
     }
   },"primary"));
   const area=block("",block("split",current,changes));item.body.replaceChildren(area);
-  if(!status.persistent)return;
+
   function networkForm(role,existing){
     const isAP=role==="ap";
     const name=field("text",existing?.ssid||"");name.maxLength=32;name.autocomplete="off";
@@ -316,22 +384,23 @@ async function wifi(item){
       try{await update({action:"set",role,ssid:name.value,password:password.value,...(isAP?{channel:Number(channel.value)}:{})});}
       catch(err){msg.textContent=err.message;msg.hidden=false;}finally{password.value="";submit.disabled=false;}
     };
-    return {form,select:ssid=>{name.value=ssid;password.focus();}};
+    return {form,select:ssid=>{name.value=ssid;password.focus();form.scrollIntoView({block:"center"});}};
   }
   const station=networkForm("station"), hotspot=networkForm("ap",ap.results[0]);
   const matches=block("");
   const scan=btn("Scan networks",async()=>{
-    matches.replaceChildren(el("p","","Scanning…"));
+    matches.replaceChildren(el("p","","Scanning 2.4 GHz networks…"));
     try{
       const data=await net({action:"scan"});
       matches.replaceChildren();
-      if(!data.results.length)matches.append(el("p","","No nearby networks found. Enter a name manually."));
+      matches.append(el("p","",data.results.length?data.results.length+(data.results.length===1?" network":" networks")+" found on 2.4 GHz.":"No networks found on channels 1–11. Scan again or enter a name manually."));
       for(const f of data.results){
         const r=row(el("strong","",f.ssid),el("small","",f.signal+" dBm · ch "+f.channel));
-        r.append(f.encryption==="psk2"?btn("Choose",()=>station.select(f.ssid)):tag("Unsupported",false));matches.append(r);
+        if(status.persistent)r.append(f.encryption==="psk2"?btn("Choose",()=>station.select(f.ssid)):tag("Unsupported",false));
+        matches.append(r);
       }
     }catch(e){matches.replaceChildren(el("p","error",e.message));}
-  });
+  },"primary");
   const profiles=card("Saved routers",el("p","","The Omega tries networks in order. The access point uses the connected router’s channel."));
   saved.results.forEach((s,i)=>{
     const params={ssid:s.ssid,role:"station"};
@@ -341,7 +410,9 @@ async function wifi(item){
       btn("Remove",async()=>{if(await dialog("Forget "+s.ssid+"?","This removes the saved profile.","Forget network"))await update({...params,action:"remove"});},"danger")));
   });
   if(!saved.results.length)profiles.append(row(el("small","","No saved routers.")));
-  area.append(profiles,block("split",card("Join a router",block("stack",scan,matches,station.form)),card("Local access point",hotspot.form)));
+  const scanBox=card("Nearby networks",block("stack",scan,matches));
+  area.prepend(scanBox);
+  if(status.persistent)area.append(block("split",card("Join a router",station.form),card("Local access point",hotspot.form)),profiles);
 }
 async function gpio(item){
   const data=await api("hardware");

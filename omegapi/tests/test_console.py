@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Host tests use a temporary workspace and never write hardware pins."""
 
+import json
 import os
 import sys
 import tempfile
@@ -11,6 +12,32 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import device
 import workspace
+
+
+class WiFiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dashboard_uses_one_operation(self):
+        overview = {
+            "status": {"ap": "Omega-1234"},
+            "ap": {"results": [{"ssid": "Omega-1234"}]},
+            "saved": {"results": []},
+        }
+        with patch.object(device, "execute", return_value=json.dumps(overview)) as cmd:
+            result = await device.network({"action": "overview"})
+            cmd.assert_awaited_once_with(
+                "wifi", "manage", req={"action": "overview"}, timeout=38
+            )
+        self.assertEqual(result, overview)
+
+    async def test_scan_and_driver_feedback(self):
+        sample = {"results": [{"ssid": "Café", "signal": -67, "channel": 11}]}
+        with patch.object(device, "execute", return_value=json.dumps(sample)) as cmd:
+            self.assertEqual(await device.network({"action": "scan"}), sample)
+            cmd.assert_awaited_once_with(
+                "wifi", "manage", req={"action": "scan"}, timeout=38
+            )
+        with patch.object(device, "execute", side_effect=ValueError("Wi-Fi is busy.")):
+            with self.assertRaisesRegex(ValueError, "busy"):
+                await device.network({"action": "scan"})
 
 
 class WorkspaceTests(unittest.TestCase):

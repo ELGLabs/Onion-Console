@@ -162,6 +162,34 @@ class Handler(web.RequestHandler):
             }
         )
 
+    def on_finish(self):
+        # A bounded diagnostic with no payloads, user names or file paths.
+        if self.request.path.startswith("/api/"):
+            action = self.request.path.rsplit("/", 1)[-1]
+            if action not in (
+                "session",
+                "login",
+                "logout",
+                "control",
+                "hardware",
+                "status",
+                "wifi",
+                "files",
+                "read",
+                "save",
+                "upload",
+                "download",
+                "delete",
+                "rename",
+                "mkdir",
+            ):
+                action = "unknown"
+            elapsed = round(self.request.request_time() * 1000)
+            if self.get_status() >= 400 or elapsed >= 1000:
+                logging.warning(
+                    "Console %s HTTP %s in %s ms", action, self.get_status(), elapsed
+                )
+
     def log_exception(self, typ, exc, tb):
         if not isinstance(exc, web.HTTPError) or exc.status_code >= 500:
             logging.error("Web operation failed (%s)", typ.__name__)
@@ -467,7 +495,7 @@ async def serve():
         max_body_size=MAX_BODY,
         max_header_size=8192,
         body_timeout=18,
-        idle_connection_timeout=35,
+        idle_connection_timeout=100,
     )
     http = tornado.httpserver.HTTPServer(
         redirect,

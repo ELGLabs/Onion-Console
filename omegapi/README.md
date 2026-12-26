@@ -20,11 +20,18 @@ The HTTP entry point redirects to HTTPS.
 - Files & Editor works inside `/root/OmegaPI`. Text files up to 256 KiB can
   be edited. Upload and download support up to 1 MiB per file. Use SFTP
   for larger transfers. Hidden entries, links and device nodes are excluded.
-- Wi-Fi edits are staged. **Apply changes** restarts the radio and closes
-  network sessions. Use the Persistent image for saved networks.
+- **Wi-Fi → Scan networks** lists nearby networks on channels 1–11.
+  The Omega keeps its local access point up during the scan. Saving a
+  network requires a Persistent card. **Apply changes** restarts the
+  radio and closes network sessions.
 - GPIO, PWM, LED and Arduino Dock actions call OmegaPI's hardware commands.
   Check your circuit before driving pins. The Dock reset and signature
   commands interrupt the current sketch. The web controls do not flash it.
+
+On Android, stay connected to the Omega even if the phone reports no
+Internet. Open the address above in Chrome. If the connection drops,
+use **Retry connection**. The console retries reads automatically.
+Check whether a save or hardware change took effect before repeating it.
 
 ## Build
 
