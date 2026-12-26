@@ -450,3 +450,73 @@ async def settings(form):
         raise ValueError("Unknown setting.")
     await execute("-j", *args, binary="/usr/local/sbin/onion", timeout=18)
     return system()
+
+
+# Store the launcher's board-wide choices separately from package files.
+# Optional apps remain available offline in the read-only distribution.
+APP_STATE = Path("/etc/omegapi-web/desktop.json")
+OPTIONAL = frozenset(
+    {
+        "terminal",
+        "editor",
+        "calculator",
+        "resistor-calculator",
+        "oled",
+        "relay",
+        "servo",
+        "adc",
+        "power",
+        "temperature",
+        "webcam",
+        "gps",
+        "serial",
+    }
+)
+CORE = frozenset({"gpio", "pwm", "status", "settings", "wifi", "dock"})
+
+
+def desktop(form):
+    import tempfile
+
+    mode = form.get("mode", "list")
+    try:
+        state = json.loads(APP_STATE.read_text())
+        removed = set(state["removed"])
+        completed = state["setup"] is True
+        if not removed <= OPTIONAL:
+            raise ValueError("Unknown app selection")
+    except FileNotFoundError:
+        removed = set()
+        completed = False
+    if mode != "list":
+        if form.get("confirm") is not True:
+            raise ValueError("Confirm the desktop change first.")
+        app = form.get("app")
+        if mode == "finish":
+            completed = True
+        elif mode in ("install", "remove") and isinstance(app, str) and app in OPTIONAL:
+            if mode == "install":
+                removed.discard(app)
+            else:
+                removed.add(app)
+        elif mode == "restore":
+            removed.clear()
+        else:
+            raise ValueError("Choose an optional application.")
+        APP_STATE.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", dir=APP_STATE.parent, delete=False
+        ) as handle:
+            temp = Path(handle.name)
+            try:
+                json.dump({"removed": sorted(removed), "setup": completed}, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+                os.replace(temp, APP_STATE)
+            finally:
+                temp.unlink(missing_ok=True)
+    return {
+        "installed": sorted((CORE | OPTIONAL) - removed),
+        "optional": sorted(OPTIONAL),
+        "setup": completed,
+    }

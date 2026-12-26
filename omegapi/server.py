@@ -179,6 +179,7 @@ class Handler(web.RequestHandler):
                 "temperature",
                 "serial",
                 "settings",
+                "desktop",
                 "camera",
                 "files",
                 "read",
@@ -304,7 +305,9 @@ class API(Handler):
         if action == "session":
             return {"ok": True}
         if action == "status":
-            return device.system()
+            return {**device.system(), "desktop": device.desktop({"mode": "list"})}
+        if action == "desktop":
+            return device.desktop(data)
         if action == "hardware":
             return device.hardware()
         if action == "ports":

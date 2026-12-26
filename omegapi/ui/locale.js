@@ -2,6 +2,10 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Set up your Omega":"Thiết lập Omega","Your Debian login is ready. Set a private access point password and add a router, or keep using the Omega offline.":"Bạn đã đăng nhập Debian. Hãy đặt mật khẩu riêng cho điểm phát rồi thêm mạng Wi-Fi, hoặc tiếp tục dùng Omega ngoại tuyến.",
+"Later":"Để sau","Finish setup":"Hoàn tất","Install":"Cài đặt","Built in":"Tích hợp",
+"Close this app first. Your files will be kept.":"Hãy đóng ứng dụng này trước. Tệp của bạn sẽ được giữ lại.",
+"Choose which apps appear on this browser. Install and remove optional apps for all users of this board.":"Chọn ứng dụng hiển thị trên trình duyệt này. Việc cài hoặc gỡ ứng dụng tùy chọn áp dụng cho cả bo.",
 "Settings saved.":"Đã lưu cài đặt.","Device name":"Tên thiết bị","This changes the Debian hostname. Your Wi-Fi name stays the same.":"Đổi tên máy Debian và giữ nguyên tên mạng Wi-Fi.",
 "Save hostname":"Lưu tên máy","Change hostname?":"Đổi tên máy?","Choose time zone":"Chọn múi giờ","Save time zone":"Lưu múi giờ","Region and city":"Khu vực và thành phố",
 "Check for updates":"Kiểm tra cập nhật","Installed {0} · Published {1}":"Đang dùng {0} · Đã phát hành {1}","Open release on GitHub":"Xem bản phát hành trên GitHub",

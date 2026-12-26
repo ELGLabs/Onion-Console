@@ -126,3 +126,31 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                 {"port": "dock", "baud": 115200, "confirm": True}
             )
             self.assertEqual(result["text"], "hello")
+
+
+class DesktopTests(unittest.TestCase):
+    def test_offline_catalogue_and_setup(self):
+        import tempfile
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(device, "APP_STATE", Path(root) / "settings" / "desktop.json"),
+        ):
+            first = device.desktop({})
+            self.assertFalse(first["setup"])
+            self.assertFalse(device.APP_STATE.exists())
+            with self.assertRaises(ValueError):
+                device.desktop({"mode": "remove", "app": "settings", "confirm": True})
+            with self.assertRaises(ValueError):
+                device.desktop({"mode": "remove", "app": "webcam"})
+            updated = device.desktop(
+                {"mode": "remove", "app": "webcam", "confirm": True}
+            )
+            self.assertNotIn("webcam", updated["installed"])
+            self.assertEqual(device.APP_STATE.stat().st_mode & 0o777, 0o600)
+            device.desktop({"mode": "finish", "confirm": True})
+            installed = device.desktop(
+                {"mode": "install", "app": "webcam", "confirm": True}
+            )
+            self.assertTrue(installed["setup"])
+            self.assertEqual(installed["installed"], first["installed"])

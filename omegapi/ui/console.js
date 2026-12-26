@@ -182,6 +182,7 @@ async function openApp(id){
     if(views.get(id)?.failed)await views.get(id).retry();
     return;
   }
+  if(!desktop.installed.includes(id)){manageApps();return;}
   const app=catalog.get(id);
   const title=el("h2","",app.name);
   const top=block("title",icon(id,true),title,btn(t("Close"),()=>closeApp(id)));
@@ -202,24 +203,74 @@ async function openApp(id){
 function hiddenApps(){
   try{return new Set(JSON.parse(localStorage.getItem("hiddenApps")||"[]").filter(id=>catalog.has(id)));}catch{return new Set();}
 }
+let desktop={installed:[],optional:[],setup:true};
 function launcher(){
   const grid=$("#apps"),hidden=hiddenApps();grid.replaceChildren();
-  for(const [id,app] of catalog){
+  const selected=[...catalog].filter(([id])=>desktop.installed.includes(id));
+  if(selected.every(([id])=>hidden.has(id)))hidden.clear();
+  for(const [id,app] of selected){
     if(hidden.has(id))continue;
-    const button=btn("",()=>openApp(id));button.dataset.app=id;button.append(icon(id),el("span","",app.name));grid.append(button);
+    const button=btn("",()=>openApp(id));button.dataset.app=id;
+    button.append(icon(id),el("span","",app.name));grid.append(button);
   }
+  $("#setup").hidden=desktop.setup;
+}
+async function applyDesktop(mode,app){
+  desktop=await api("desktop",{mode,app,confirm:true});
+  launcher();
+}
+function setupGuide(){
+  const d=$("#dialog"),title=el("h2","",t("Set up your Omega"));title.id="dialogTitle";
+  const open=btn(t("Set up Wi-Fi"),()=>{d.close();return openApp("wifi");},"primary");
+  const updates=btn(t("Check for updates"),()=>{d.close();return openApp("settings");});
+  const later=btn(t("Later"),()=>d.close());
+  const done=btn(t("Finish setup"),async()=>{await applyDesktop("finish");d.close();});
+  d.replaceChildren(block("stack",title,
+    el("p","",t("Your Debian login is ready. Set a private access point password and add a router, or keep using the Omega offline.")),
+    open,updates,block("bar",later,done)));
+  d.showModal();
 }
 function manageApps(){
   const d=$("#dialog"),h=el("h2","",t("Manage apps"));h.id="dialogTitle";
-  const visible=hiddenApps(),box=block("stack",h,el("p","",t("Choose the apps shown on this browser’s home screen.")));
-  for(const [id,app] of catalog){
-    const label=el("label","bar"),c=el("input");c.type="checkbox";c.checked=!visible.has(id);
-    c.onchange=()=>c.checked?visible.delete(id):visible.add(id);label.append(c,app.name);box.append(label);
-  }
-  const save=btn(t("Save layout"),()=>{if([...catalog.keys()].every(id=>visible.has(id)))return;
-    if(!remember("hiddenApps",JSON.stringify([...visible])))return notice(t("Allow site storage to remember this setting."));d.close();launcher();},"primary");
-  box.onchange=()=>save.disabled=[...catalog.keys()].every(id=>visible.has(id));
-  box.append(block("bar",btn(t("Cancel"),()=>d.close()),save));d.replaceChildren(box);d.showModal();
+  const hidden=hiddenApps(),box=block("stack",h,el("p","",t("Choose which apps appear on this browser. Install and remove optional apps for all users of this board.")));
+  const msg=el("p","error");msg.hidden=true;msg.setAttribute("role","alert");
+  const rows=block("install-list");
+  const save=btn(t("Save layout"),()=>{
+    if(!remember("hiddenApps",JSON.stringify([...hidden]))){msg.hidden=false;msg.textContent=t("Allow site storage to remember this setting.");return;}
+    d.close();launcher();
+  },"primary");
+  function sync(){save.disabled=desktop.installed.every(id=>hidden.has(id));}
+  const draw=()=>{
+    rows.replaceChildren();
+    for(const [id,app] of catalog){
+      const installed=desktop.installed.includes(id);
+      const label=el("label","bar"),c=el("input");c.type="checkbox";c.checked=installed&&!hidden.has(id);c.disabled=!installed;
+      c.onchange=()=>{c.checked?hidden.delete(id):hidden.add(id);sync();};
+      label.append(c,app.name);
+      const button=btn(installed?t("Remove"):t("Install"),async()=>{
+        if(installed&&views.has(id)){
+          msg.hidden=false;msg.textContent=t("Close this app first. Your files will be kept.");return;
+        }
+        msg.hidden=true;
+        box.querySelectorAll("button").forEach(b=>b.disabled=true);
+        try{
+          await applyDesktop(installed?"remove":"install",id);
+          if(!installed)hidden.delete(id);
+          draw();
+        }catch(e){msg.textContent=e.message;msg.hidden=false;}
+        finally{box.querySelectorAll("button").forEach(b=>b.disabled=false);sync();}
+      },installed?"danger":"primary");
+      button.setAttribute("aria-label",button.textContent+" "+app.name);
+      const line=row(label);
+      if(desktop.optional.includes(id))line.append(button);
+      else line.append(tag(t("Built in"),false));
+      rows.append(line);
+    }
+    sync();
+  };
+  draw();
+  box.append(rows,msg,block("bar",btn(t("Cancel"),()=>d.close()),save));
+  d.replaceChildren(box);d.showModal();
 }
 function updateStatus(s){
   $("#system").textContent="Debian "+s.debian+"  /  "+(s.persistent?t("Persistent SD"):t("Temporary RAM"));
@@ -239,6 +290,7 @@ async function enter(){
       .map(([id,name])=>[id,t(name),item=>loadPeripheral(item,id)])]){
     catalog.set(id,{name:name||t(names.get(id)),start});
   }
+  desktop=s.desktop||{installed:[...catalog.keys()],optional:[],setup:true};
   user=true;updateStatus(s);shortcut("home",t("Applications"));launcher();show("home");
   $("#desktop").hidden=false;$("#welcome").hidden=true;
   sessionTimer=setInterval(()=>{if(!document.hidden)api("session").catch(()=>{});},30000);
@@ -254,6 +306,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user)api(
 window.addEventListener("online",()=>{if(user)api("session").catch(()=>{});});
 $("#home").onclick=()=>show("home");
 $("#manage").onclick=manageApps;
+$("#setup").onclick=setupGuide;
 $("#out").onclick=async()=>{
   if([...views.values()].some(item=>item.warning) && !await dialog(t("Sign out?"),t("Open terminals and unsaved changes will be lost."),t("Sign out")))return;
   try{await api("logout");reset();}catch{notice(t("Cannot reach the board to sign out. Try again."));}
