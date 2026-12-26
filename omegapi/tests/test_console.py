@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Host tests use a temporary workspace and never write hardware pins."""
 
+import asyncio
 import json
 import os
 import sys
@@ -15,6 +16,51 @@ import workspace
 
 
 class WiFiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_overlapping_requests_share_one_scan(self):
+        requests = device.NetworkRequests()
+        radio = asyncio.Event()
+        data = {"results": [{"ssid": "Router"}]}
+
+        async def simulate(form):
+            await radio.wait()
+            return data
+
+        with patch.object(device, "network", side_effect=simulate) as cmd:
+            scan = {"action": "scan"}
+            callers = [asyncio.create_task(requests.perform(scan)) for _ in range(4)]
+            await asyncio.sleep(0)
+            refresh = asyncio.create_task(requests.perform({"action": "overview"}))
+            await asyncio.sleep(0)
+            callers[0].cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await callers[0]
+            with self.assertRaisesRegex(ValueError, "busy"):
+                await requests.perform({"action": "reload"})
+            self.assertEqual(cmd.await_count, 1)
+            radio.set()
+            self.assertEqual(await asyncio.gather(*callers[1:]), [data] * 3)
+            self.assertEqual(await refresh, data)
+            self.assertEqual(await requests.perform(scan), data)
+            self.assertEqual(cmd.await_count, 2)
+            requests.expires = 0
+            await requests.perform(scan)
+            self.assertEqual(cmd.await_count, 3)
+            await requests.perform({"action": "set"})
+            await requests.perform(scan)
+            self.assertEqual(cmd.await_count, 5)
+
+    async def test_failed_scan_is_not_cached(self):
+        requests = device.NetworkRequests()
+        with patch.object(
+            device, "network", side_effect=[ValueError("offline"), {"results": []}]
+        ) as cmd:
+            with self.assertRaisesRegex(ValueError, "offline"):
+                await requests.perform({"action": "scan"})
+            self.assertEqual(
+                await requests.perform({"action": "scan"}), {"results": []}
+            )
+            self.assertEqual(cmd.await_count, 2)
+
     async def test_dashboard_uses_one_operation(self):
         overview = {
             "status": {"ap": "Omega-1234"},

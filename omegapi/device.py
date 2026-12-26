@@ -8,6 +8,7 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 OMEGA = "/usr/local/sbin/omega"
@@ -205,3 +206,47 @@ async def network(form):
         raise ValueError("Expected text for Wi-Fi settings")
     req = {k: form[k] for k in allowed if k in form}
     return json.loads(await execute("wifi", "manage", req=req, timeout=38))
+
+
+class NetworkRequests:
+    """Serialize access to the radio and share overlapping dashboard reads."""
+
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.pending = {}
+        self.scan = None
+        self.expires = 0
+
+    async def perform(self, form):
+        action = form.get("action")
+        role = form.get("role", "station")
+        if action in ("overview", "scan", "status", "list") and role in (
+            "station",
+            "ap",
+        ):
+            key = (action, role)
+            if key not in self.pending:
+                self.pending[key] = asyncio.create_task(self.read(key))
+            return await asyncio.shield(self.pending[key])
+        if self.lock.locked() or self.pending:
+            raise ValueError("Wi-Fi is busy. Wait for the current operation to finish.")
+        async with self.lock:
+            self.scan = None
+            return await network(form)
+
+    async def read(self, key):
+        try:
+            action, role = key
+            async with self.lock:
+                scan = key == ("scan", "station")
+                if scan and self.scan is not None and time.monotonic() < self.expires:
+                    return self.scan
+                result = await network({"action": action, "role": role})
+                if scan:
+                    # A phone can reconnect and repeat a request after the reply
+                    # was lost. Avoid taking the radio off channel again.
+                    self.scan = result
+                    self.expires = time.monotonic() + 5
+                return result
+        finally:
+            self.pending.pop(key, None)

@@ -296,10 +296,7 @@ class API(Handler):
             cmd = device.hardware_command(data)
             return {"output": await device.execute(*cmd), "hardware": device.hardware()}
         if action == "wifi":
-            if self.settings["wifi"].locked():
-                raise web.HTTPError(409, reason="Wi-Fi is busy.")
-            async with self.settings["wifi"]:
-                return await device.network(data)
+            return await self.settings["wifi"].perform(data)
         path = data.get("path", "")
         if action == "files":
             return workspace.listing(path)
@@ -460,7 +457,7 @@ def application():
             (r"/terminal", Terminal),
         ],
         sessions=Sessions(),
-        wifi=asyncio.Lock(),
+        wifi=device.NetworkRequests(),
         assets=json.loads((BASE / "assets.json").read_text()),
         websocket_max_message_size=16384,
         websocket_ping_interval=30,

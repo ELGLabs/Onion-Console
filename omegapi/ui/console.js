@@ -86,7 +86,7 @@ async function request(url,options,safe,decode,timeout){
   }
 }
 async function api(action,data={},download=false){
-  const safe=reads.has(action)||(action==="wifi"&&["list","status","overview","info"].includes(data.action))||
+  const safe=reads.has(action)||(action==="wifi"&&["list","status","overview","scan"].includes(data.action))||
     (action==="control"&&data.kind==="gpio"&&["get","direction"].includes(data.mode));
   const options={method:"POST",headers:{"Content-Type":"application/json","X-Omega":"console"},body:JSON.stringify(data)};
   try{
