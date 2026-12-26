@@ -6,6 +6,7 @@ import asyncio
 import base64
 import collections
 import contextlib
+import ipaddress
 import json
 import logging
 import mimetypes
@@ -29,7 +30,23 @@ from tornado import web
 BASE = Path(__file__).resolve().parent
 STATE = Path("/etc/omegapi-web")
 RUNTIME = Path("/run/omegapi-web")
-HOST = "192.168.3.1"
+
+
+def ap_address():
+    try:
+        value = (device.RUN / "ap-address").read_text().strip()
+    except FileNotFoundError:
+        return "192.168.3.1"
+    address = ipaddress.IPv4Address(value)
+    if (
+        address not in ipaddress.IPv4Network("192.168.0.0/16")
+        or address.packed[-1] != 1
+    ):
+        raise ValueError("Invalid access point address")
+    return str(address)
+
+
+HOST = ap_address()
 ORIGIN = "https://" + HOST
 COOKIE = "__Host-omega"
 IDLE = 900
@@ -37,7 +54,7 @@ MAX_AGE = 3600
 MAX_BODY = 1536 * 1024
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://192.168.3.1; "
+    f"img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{HOST}; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
 )
 

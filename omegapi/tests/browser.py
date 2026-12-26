@@ -82,18 +82,26 @@ async def main():
             }
         ]
 
+        hotspot = {"ssid": "Omega-12AB", "channel": 6, "address": "192.168.3.1"}
+
         async def network(data):
+            if data["action"] == "set" and data.get("role") == "ap":
+                assert "password" not in data
+                hotspot["address"] = data["address"]
+                return {"results": [hotspot]}
             if data["action"] == "overview":
                 return {
                     "status": {
                         "ap": "Omega-12AB",
+                        "address": "192.168.3.1",
+                        "local": "omega-12ab.local",
                         "station": "Upstream",
                         "signal": -87,
                         "sharing": True,
                         "ssh": True,
                         "persistent": True,
                     },
-                    "ap": {"results": [{"ssid": "Omega-12AB", "channel": 6}]},
+                    "ap": {"results": [hotspot]},
                     "saved": {"results": samples},
                 }
             if data["action"] == "status":
@@ -386,6 +394,16 @@ async def main():
                 await page.locator("dialog").get_by_text("Cancel", exact=True).click()
                 assert calls.get("reload", 0) == 0
                 assert calls["set"] == 1
+                address = page.get_by_label("Access point IP")
+                await address.fill("192.168.999.1")
+                await button("Save access point")
+                assert calls["set"] == 1
+                await address.fill("192.168.9.1")
+                await button("Save access point")
+                await page.get_by_text(
+                    "After reconnecting, open https://192.168.9.1/", exact=False
+                ).wait_for()
+                assert calls["set"] == 2 and calls.get("reload", 0) == 0
                 await button("Home")
                 await shot("all")
                 for name in (

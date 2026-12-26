@@ -8,6 +8,12 @@ state=/etc/omegapi-web
 run=/run/omegapi-web
 server=/usr/local/lib/omegapi-web/server.py
 log=/run/omega-web.log
+address=192.168.3.1
+if [ -f /run/omegapi/ap-address ]; then
+    address=$(cat /run/omegapi/ap-address)
+    printf '%s\n' "$address" | grep -Eq '^192\.168\.(0|[1-9][0-9]{0,2})\.1$'
+    test "$(printf '%s\n' "$address" | cut -d. -f3)" -le 255
+fi
 test "$(id -u)" = 0 || { echo "Run as root" >&2; exit 1; }
 
 running() {
@@ -25,14 +31,15 @@ start() {
     fi
     test ! -f /etc/omegapi-first-login
     test -d /sys/class/net/ap0
-    ip -4 -o addr show dev ap0 | grep -Fq 'inet 192.168.3.1/24'
+    ip -4 -o addr show dev ap0 | grep -Fq "inet $address/24 "
     install -d -m700 "$run" "$state"
-    if test ! -s "$state/key.pem" || test ! -s "$state/cert.pem"; then
+    if test ! -s "$state/key.pem" || test ! -s "$state/cert.pem" ||
+        ! openssl x509 -in "$state/cert.pem" -noout -checkip "$address" | grep -Fq 'does match certificate'; then
         temp=$(mktemp -d "$state/new.XXXXXX")
         trap 'rm -rf "$temp"' EXIT
         openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -pkeyopt ec_param_enc:named_curve \
             -nodes -x509 -sha256 -days 3650 -subj /CN=OmegaPI \
-            -addext 'subjectAltName=IP:192.168.3.1' -addext 'basicConstraints=critical,CA:FALSE' \
+            -addext "subjectAltName=IP:$address" -addext 'basicConstraints=critical,CA:FALSE' \
             -addext 'extendedKeyUsage=serverAuth' \
             -keyout "$temp/key.pem" -out "$temp/cert.pem"
         mv "$temp/key.pem" "$state/key.pem"
@@ -45,7 +52,7 @@ start() {
     n=0
     while test "$n" -lt 400; do
         if test -s "$run/ready" && running && test "$(cat "$run/ready")" = "$pid"; then
-            echo 'Web ready on https://192.168.3.1/'
+            echo "Web ready on https://$address/"
             return 0
         fi
         kill -0 "$!" 2>/dev/null || break
@@ -73,7 +80,7 @@ case "$1" in
     start) start ;;
     stop) stop ;;
     restart) stop; start ;;
-    status) if running && test -e "$run/ready";then echo 'OmegaPI Console running on https://192.168.3.1/';else echo stopped;exit 1;fi ;;
+    status) if running && test -e "$run/ready";then echo "OmegaPI Console running on https://$address/";else echo stopped;exit 1;fi ;;
     fingerprint) openssl x509 -in "$state/cert.pem" -noout -fingerprint -sha256 ;;
     *) echo 'omega-web start | stop | restart | status | fingerprint' >&2; exit 2 ;;
 esac

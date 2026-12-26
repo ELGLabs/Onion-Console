@@ -88,7 +88,8 @@ function dialog(title,desc,action=t("Continue"),field="",value=""){
 // means a write failed, so automatic retries are limited to read operations.
 const reads=new Set(["status","session","hardware","files","read","download","ports","temperature"]);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const linkAdvice=t("Stay on the Omega Wi-Fi even without Internet. Check the certificate at https://192.168.3.1/ and try again.");
+$("#sshCommand").textContent="ssh root@"+location.hostname;
+const linkAdvice=t("Stay on the Omega Wi-Fi even without Internet. Check the certificate at {0} and try again.",location.origin+"/");
 function connectionState(ok){
   const banner=$("#connection");
   if(banner)banner.hidden=ok;
@@ -420,7 +421,10 @@ async function wifi(item,pending=false){
     notice(t("Saved. Tap Apply changes to use the new settings."));
   }
   const sharing=status.sharing?t("On via Wi-Fi"):status.ap?t("Local only"):t("Off");
-  const current=card(t("Current connections"),details([[t("Local access point"),status.ap||t("Off")],[t("Router"),status.station||t("Not connected")],[t("Internet sharing"),sharing],["SSH",status.ssh?"root@192.168.3.1":t("Stopped")]]));
+  const activeAddress=status.address||location.hostname;
+  const nextAddress=ap.results[0]?.address||activeAddress;
+  const addressChange=activeAddress!==nextAddress;
+  const current=card(t("Current connections"),details([[t("Local access point"),status.ap||t("Off")],[t("Router"),status.station||t("Not connected")],[t("Internet sharing"),sharing],["SSH",status.ssh?"root@"+activeAddress:t("Stopped")],...(status.local?[["mDNS",status.local]]:[])]));
   if(status.station&&Number.isFinite(status.signal)){
     current.append(row(el("strong","",t("Router signal")),tag(status.signal+" dBm",status.signal>=-75)));
     if(status.signal < -75)current.append(el("p","hint",t("Weak signal. Check the antenna and move the Omega closer to the router.")));
@@ -428,9 +432,13 @@ async function wifi(item,pending=false){
   const applyHint=pending?t("Saved changes are waiting. Apply them to restart Wi-Fi and reconnect."):t("When the Omega joins a router, it shares the connection on its own Wi-Fi. Applying settings restarts Wi-Fi.");
   const changes=card(pending?t("Ready to apply"):t("Apply saved networks"),block("stack",el("p","",status.persistent?applyHint:t("Use a Persistent card to save profiles. For this RAM session, use omega wifi in Terminal.")),
     btn(t("Refresh status"),refresh)));
+  const reconnectTo=t("After reconnecting, open https://{0}/ and verify the new certificate with omega-web fingerprint.",nextAddress);
+  if(addressChange)changes.lastChild.append(el("p","hint",reconnectTo));
   if(status.persistent)changes.lastChild.append(btn(t("Apply changes"),async()=>{
-    if(await dialog(t("Restart Wi-Fi?"),t("Save your work first. This closes the console and SSH. The Omega will try saved routers, then bring back its access point on the same channel. Reconnect to {0} when it appears.",ap.results[0]?.ssid||t("the board")),t("Restart Wi-Fi"))){
-      await net({action:"reload"});reset();notice(t("Reconnect to {0} and sign in again.",ap.results[0]?.ssid||t("the board")));
+    if(await dialog(t("Restart Wi-Fi?"),t("Save your work first. This closes the console and SSH. The Omega will try saved routers, then bring back its access point on the same channel. Reconnect to {0} when it appears.",ap.results[0]?.ssid||t("the board"))+(addressChange?" "+reconnectTo:""),t("Restart Wi-Fi"))){
+      await net({action:"reload"});reset();
+      if(addressChange){$("#loginError").textContent=reconnectTo;$("#loginError").hidden=false;}
+      else notice(t("Reconnect to {0} and sign in again.",ap.results[0]?.ssid||t("the board")));
     }
   },"primary"));
   const area=block("",block("split",current,changes));item.body.replaceChildren(area);
@@ -440,6 +448,9 @@ async function wifi(item,pending=false){
     const name=field("text",existing?.ssid||"");name.maxLength=32;name.autocomplete="off";
     const password=field("password");password.minLength=8;password.maxLength=63;password.autocomplete="new-password";
     const channel=select(Array.from({length:11},(_,i)=>i+1),existing?.channel||6);
+    const address=field("text",nextAddress);
+    address.autocomplete="off";address.inputMode="decimal";
+    address.pattern="192[.]168[.](0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[.]1";
     const form=el("form","stack");
     form.append(label(t("Network name (SSID)"),name),label(t("WPA2 passphrase"),password));
     const hidden=field("checkbox");hidden.required=false;hidden.checked=!!existing?.hidden;
@@ -448,7 +459,8 @@ async function wifi(item,pending=false){
       name.oninput=()=>{password.required=!existing||existing.ssid!==name.value;};
       const visibility=el("label","bar");visibility.append(hidden,t("Hide network name"));
       form.append(el("small","",t("Leave the password empty to keep it when the name stays the same.")),
-        label(t("Channel when offline"),channel),visibility);
+        label(t("Channel when offline"),channel),visibility,label(t("Access point IP"),address),
+        el("small","",t("Use a different subnet from your router. For example, 192.168.9.1.")));
     }
     const msg=el("p","error");msg.hidden=true;
     const submit=el("button","primary",isAP?t("Save access point"):t("Save network"));
@@ -458,7 +470,7 @@ async function wifi(item,pending=false){
       e.preventDefault();submit.disabled=true;msg.hidden=true;
       try{
         if(new TextEncoder().encode(name.value).length>32)throw Error(t("Network names can use up to 32 UTF-8 bytes."));
-        await update({action:"set",role,ssid:name.value,...(password.value?{password:password.value}:{}),...(isAP?{channel:Number(channel.value),hidden:hidden.checked}:{})});
+        await update({action:"set",role,ssid:name.value,...(password.value?{password:password.value}:{}),...(isAP?{channel:Number(channel.value),hidden:hidden.checked,address:address.value}:{})});
       }
       catch(err){msg.textContent=err.message;msg.hidden=false;}finally{password.value="";submit.disabled=false;}
     };
@@ -607,7 +619,7 @@ async function settings(item){
     row(el("strong","",t("2. Access point and router")),btn(t("Set up Wi-Fi"),()=>openApp("wifi"))),
     row(el("strong","",t("3. Storage and devices")),btn(t("Check system"),()=>openApp("status")))));
   const password=card(t("Change your password"),block("stack",el("p","",t("Run passwd in Terminal. This also updates SSH and console access and ends existing web sessions.")),btn(t("Open Terminal"),()=>openApp("terminal"))));
-  const about=card(t("About"),details([["Console","OmegaPI "+s.version],[t("Web address"),"https://192.168.3.1"],[t("Workspace"),"/root/OmegaPI"],[t("Certificate fingerprint"),"omega-web fingerprint"]]));
+  const about=card(t("About"),details([["Console","OmegaPI "+s.version],[t("Web address"),location.origin],[t("Workspace"),"/root/OmegaPI"],[t("Certificate fingerprint"),"omega-web fingerprint"]]));
   const versions=card(t("Updates"),block("stack",el("p","",t("Check GitHub for an OmegaPI release. This requires Internet and does not install anything.")),check,update));
   item.body.replaceChildren(block("stack",block("split",hostname,time),block("split",setup,password),block("split",versions,about),
     card(t("Power"),block("bar",el("p","grow",s.persistent?t("Save your work before restarting."):t("Changes reset at reboot")),power))));

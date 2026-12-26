@@ -90,7 +90,10 @@ const vi={
 "Black":"Đen","Brown":"Nâu","Red":"Đỏ","Orange":"Cam","Yellow":"Vàng","Green":"Xanh lá","Blue":"Xanh dương","Violet":"Tím","Gray":"Xám","White":"Trắng","Gold":"Vàng kim","Silver":"Bạc",
 "First digit":"Chữ số đầu","Second digit":"Chữ số thứ hai","Multiplier":"Hệ số nhân","Tolerance":"Sai số",
 
-"Stay on the Omega Wi-Fi even without Internet. Check the certificate at https://192.168.3.1/ and try again.":"Giữ kết nối Wi-Fi Omega ngay cả khi không có Internet. Kiểm tra chứng chỉ tại https://192.168.3.1/ rồi thử lại.",
+"Stay on the Omega Wi-Fi even without Internet. Check the certificate at {0} and try again.":"Giữ kết nối Wi-Fi Omega ngay cả khi không có Internet. Kiểm tra chứng chỉ tại {0} rồi thử lại.",
+"Access point IP":"IP điểm phát","Use a local address like 192.168.9.1":"Nhập IP nội bộ như 192.168.9.1",
+"Use a different subnet from your router. For example, 192.168.9.1.":"Chọn dải mạng khác router, ví dụ 192.168.9.1.",
+"After reconnecting, open https://{0}/ and verify the new certificate with omega-web fingerprint.":"Sau khi kết nối lại, mở https://{0}/ và kiểm tra chứng chỉ mới bằng lệnh omega-web fingerprint.",
 "Board response timed out.":"Bo phản hồi quá chậm.","Connection to the board was interrupted.":"Kết nối tới bo bị gián đoạn.",
 "Check whether the last action completed before repeating it.":"Kiểm tra kết quả trước khi lặp lại thao tác.",
 "Wait a minute before signing in again.":"Chờ một phút rồi đăng nhập lại.",
