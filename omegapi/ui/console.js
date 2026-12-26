@@ -20,6 +20,12 @@ function btn(text,fn,cls=""){
   return n;
 }
 const glyphs={
+  oled:["M3 4h18v13H3z M8 21h8 M12 17v4 M7 9h10 M7 12h5","#55bad9","#1362ad"],
+  relay:["M4 6h6v12H4z M14 6h6v12h-6z M7 3v3 M17 3v3 M7 18v3 M17 18v3 M7 10h.1 M17 14h.1","#ffa183","#d3455e"],
+  servo:["M4 5h16v14H4z M8 9h8 M8 12h8 M8 15h8 M1 8h3 M1 12h3 M1 16h3 M20 8h3 M20 12h3 M20 16h3","#c47ce4","#7d40b6"],
+  power:["M2 6h17v12H2z M22 10v4 M12 8l-3 4h4l-3 4","#87d678","#198357"],
+  adc:["M3 3v18h18 M6 15l5-6 4 4 6-8","#7da7ff","#4854dd"],
+  temperature:["M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0z M12 10v8 M18 6h3 M18 10h2","#ffac61","#c34457"],
   home:["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
   globe:["M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20 M2 12h20 M12 2c6 5 6 15 0 20-6-5-6-15 0-20"],
   terminal:["M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2 M6 9l3 3-3 3 M12 15h5","#655699","#302859"],
@@ -75,7 +81,7 @@ function dialog(title,desc,action=t("Continue"),field="",value=""){
 }
 // Reuse the board's HTTPS connection on Android. A dropped response never
 // means a write failed, so automatic retries are limited to read operations.
-const reads=new Set(["status","session","hardware","files","read","download"]);
+const reads=new Set(["status","session","hardware","files","read","download","ports","temperature"]);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const linkAdvice=t("Stay on the Omega Wi-Fi even without Internet. Check the certificate at https://192.168.3.1/ and try again.");
 function connectionState(ok){
@@ -149,6 +155,7 @@ function shortcut(id,label){
   $("#dock").append(n);shortcuts.set(id,n);
 }
 function show(id){
+  if(active!==id)$("#notice").hidden=true;
   active=id;
   $("#launcher").hidden=id!=="home";
   for(const [key,item] of views)item.view.hidden=id!==key;
@@ -160,7 +167,7 @@ function show(id){
 async function closeApp(id){
   const item=views.get(id);
   if(!item)return;
-  if(item.warning && !await dialog(t("Close this app?"),item.warning,"Close app"))return;
+  if(item.warning && !await dialog(t("Close this app?"),item.warning,t("Close app")))return;
   item.cleanup?.();item.view.remove();views.delete(id);
   shortcuts.get(id)?.remove();shortcuts.delete(id);show("home");
 }
@@ -222,7 +229,9 @@ async function enter(){
   for(const [id,name,start] of [
     ["terminal",null,terminal],["editor",t("Files & Editor"),files],["wifi","Wi-Fi",wifi],
     ["gpio",null,gpio],["pwm",null,pwm],["dock","Arduino Dock",dock],["status",t("System"),statusApp],
-    ["settings",null,settings],["calculator",null,calculator],["resistor-calculator",null,resistor]]){
+    ["settings",null,settings],["calculator",null,calculator],["resistor-calculator",null,resistor],
+    ...Object.entries({oled:"OLED Control",relay:"Relay Control",servo:"PWM Expansion",adc:"Sensor Monitor",power:"Power Dock 2",temperature:"1-Wire"})
+      .map(([id,name])=>[id,t(name),item=>loadPeripheral(item,id)])]){
     catalog.set(id,{name:name||t(names.get(id)),start});
   }
   user=true;updateStatus(s);shortcut("home",t("Applications"));launcher();show("home");
@@ -262,10 +271,16 @@ function details(pairs){
   for(const [a,b] of pairs)list.append(el("dt","",a),el("dd","",b));
   return list;
 }
+let peripheralScript;
+async function loadPeripheral(item,kind){
+  if(!peripheralScript)peripheralScript=script("peripherals").catch(error=>{peripheralScript=null;throw error;});
+  await peripheralScript;
+  await peripheral(item,kind);
+}
 function script(name){
   return new Promise((resolve,reject)=>{
     const element=el("script");element.src=base+name+".js";element.onload=resolve;
-    element.onerror=()=>reject(new Error(t("Could not load terminal files.")));document.head.append(element);
+    element.onerror=()=>reject(new Error(t("Could not load this app. Try again.")));document.head.append(element);
   });
 }
 async function terminal(item){

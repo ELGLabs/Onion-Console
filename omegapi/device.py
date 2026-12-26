@@ -74,9 +74,9 @@ def system():
     )
 
 
-async def execute(*args, req=None, timeout=25):
+async def execute(*args, req=None, timeout=25, binary=OMEGA):
     proc = await asyncio.create_subprocess_exec(
-        OMEGA,
+        binary,
         *args,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
@@ -250,3 +250,107 @@ class NetworkRequests:
                 return result
         finally:
             self.pending.pop(key, None)
+
+
+# Hardware operations are explicit. Opening the launcher only inspects device
+# nodes. It never probes the bus or toggles an output.
+def ports():
+    return {
+        "i2c": Path("/dev/i2c-0").exists(),
+        "camera": Path("/dev/video0").exists()
+        and Path("/usr/local/sbin/omega-camera").exists(),
+        "gps": Path("/dev/ttyACM0").exists(),
+        "dock": Path("/dev/ttyS1").exists(),
+        "thermometers": sorted(
+            p.name
+            for p in Path("/sys/bus/w1/devices").glob("28-*")
+            if re.fullmatch(r"28-[a-fA-F0-9]{12}", p.name)
+        )[:16],
+    }
+
+
+def expansion_command(form):
+    kind, mode = form.get("kind"), form.get("mode")
+    if form.get("confirm") is not True:
+        raise ValueError("Confirm the peripheral operation first.")
+    if kind == "adc" and mode == "read":
+        address = number(form.get("address"), (72, 73))
+        ch = number(form.get("channel"), range(4))
+        return ["adc-exp", "-j", "-s", hex(int(address)), ch]
+    if kind == "power" and mode == "read":
+        return ["power-dock2", "-j"]
+    if kind == "relay":
+        address = number(form.get("address"), range(32, 40))
+        prefix = ["relay-exp", "-j", "-a", hex(int(address))]
+        if mode == "init":
+            return [*prefix, "-i"]
+        if mode == "read":
+            return [*prefix, "read", "all"]
+        if mode == "set":
+            ch = number(form.get("channel"), (0, 1))
+            return [*prefix, ch, number(form.get("state"), (0, 1))]
+    if kind == "servo":
+        if mode in ("init", "sleep"):
+            return ["pwm-exp", "-j", "-i" if mode == "init" else "-s"]
+        if mode == "set":
+            driver = number(form.get("channel"), range(16))
+            hz = number(form.get("hz"), range(24, 1527))
+            duty, delay = form.get("duty"), form.get("delay", 0)
+            if not all(
+                type(n) in (float, int) and 0 <= n <= 100 for n in (duty, delay)
+            ):
+                raise ValueError("Expected a percentage from 0 to 100.")
+            return ["pwm-exp", "-j", "-f", hz, driver, str(duty), str(delay)]
+    if kind == "oled":
+        if mode in ("init", "clear"):
+            return ["oled-exp", "-j", "-i" if mode == "init" else "-c"]
+        if mode == "write":
+            value = form.get("text")
+            if not isinstance(value, str) or not re.fullmatch(r"[ -~]{1,168}", value):
+                raise ValueError(
+                    "Use 1 to 168 printable ASCII characters for the OLED."
+                )
+            col = number(form.get("column"), range(21))
+            row = number(form.get("row"), range(8))
+            return ["oled-exp", "-j", "--", "cursor", row + "," + col, "write", value]
+        if mode == "brightness":
+            return [
+                "oled-exp",
+                "-j",
+                "brightness",
+                number(form.get("value"), range(256)),
+            ]
+        if mode in ("dim", "invert", "power"):
+            return ["oled-exp", "-j", mode, number(form.get("state"), (0, 1))]
+        if mode == "scroll" and form.get("direction") in (
+            "left",
+            "right",
+            "diagonal-left",
+            "diagonal-right",
+            "stop",
+        ):
+            return ["oled-exp", "-j", "scroll", form["direction"]]
+    raise ValueError("Unknown expansion or operation.")
+
+
+async def expansion(form):
+    name, *argv = expansion_command(form)
+    try:
+        value = await execute(*argv, binary="/usr/local/sbin/" + name, timeout=14)
+        return json.loads(value)
+    except (OSError, ValueError):
+        raise ValueError(
+            "Check the expansion, its I²C address and the connection to the board."
+        ) from None
+
+
+def temperature(name):
+    if not isinstance(name, str) or name not in ports()["thermometers"]:
+        raise ValueError("Choose an available 1-Wire thermometer.")
+    data = read(Path("/sys/bus/w1/devices") / name / "w1_slave")
+    if not data or "YES" not in data.splitlines()[0]:
+        raise ValueError("No valid temperature sample.")
+    result = re.search(r"t=(-?\d+)", data)
+    if not result:
+        raise ValueError("No valid temperature sample.")
+    return {"celsius": int(result[1]) / 1000}

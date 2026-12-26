@@ -174,6 +174,9 @@ class Handler(web.RequestHandler):
                 "hardware",
                 "status",
                 "wifi",
+                "ports",
+                "expansion",
+                "temperature",
                 "files",
                 "read",
                 "save",
@@ -301,6 +304,12 @@ class API(Handler):
             return device.system()
         if action == "hardware":
             return device.hardware()
+        if action == "ports":
+            return device.ports()
+        if action == "expansion":
+            return await device.expansion(data)
+        if action == "temperature":
+            return await asyncio.to_thread(device.temperature, data.get("sensor"))
         if action == "control":
             cmd = device.hardware_command(data)
             return {"output": await device.execute(*cmd), "hardware": device.hardware()}

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+"use strict";
+// Loaded only when opening an expansion. No probes on launch.
+Object.assign(vi, {
+"Select the expansion attached to bus 0. No signal is sent until you choose an operation.":"Chọn bo mở rộng trên bus 0. Chỉ khi bạn chọn thao tác, bo mới gửi tín hiệu.",
+"I²C bus 0 is unavailable.":"Không có bus I²C số 0.","Refresh devices":"Cập nhật thiết bị","I²C address":"Địa chỉ I²C",
+"Operation completed.":"Đã thực hiện.","Check the expansion, its I²C address and the connection to the board.":"Kiểm tra bo mở rộng, địa chỉ I²C và dây nối.",
+"Channel":"Kênh","Read both relays":"Đọc cả hai relay","Initialize":"Khởi tạo","Turn off":"Tắt","Turn on":"Bật",
+"Initialize both relays in the off state.":"Khởi tạo cả hai relay ở trạng thái tắt.","This changes a physical output. Check the load and wiring first.":"Thao tác này thay đổi đầu ra vật lý. Hãy kiểm tra tải và dây nối.",
+"ADC Expansion":"Bo mở rộng ADC","Read voltage":"Đọc điện áp","Battery voltage":"Điện áp pin",
+"Check the switch and select the I²C address printed on the board.":"Kiểm tra công tắc và chọn địa chỉ I²C ghi trên bo.",
+"Apply output":"Áp dụng đầu ra","Sleep":"Tạm dừng","Delay (%)":"Độ trễ (%)","All 16 channels use the same frequency. Initialization clears the outputs.":"Cả 16 kênh dùng chung tần số. Khi khởi tạo, mọi đầu ra sẽ tắt.",
+"Output settings":"Cấu hình đầu ra","Row":"Hàng","Column":"Cột","Text":"Văn bản","Write to display":"Ghi lên màn hình","Clear display":"Xóa màn hình",
+"Brightness":"Độ sáng","Set brightness":"Đặt độ sáng","Invert":"Đảo màu","Normal":"Bình thường","Dim":"Giảm sáng",
+"Scroll":"Cuộn","Stop":"Dừng","Left":"Trái","Right":"Phải","Diagonal left":"Chéo trái","Diagonal right":"Chéo phải",
+"Use 1 to 168 printable ASCII characters for the OLED.":"Dùng 1 đến 168 ký tự ASCII in được cho OLED.",
+"1-Wire thermometers":"Nhiệt kế 1-Wire","Read temperature":"Đọc nhiệt độ","No 1-Wire thermometers are attached.":"Không có nhiệt kế 1-Wire nào được gắn.",
+"Voltage":"Điện áp","Read battery":"Đọc điện áp pin","Voltage only. The Dock indicator pins are left untouched.":"Chỉ đo điện áp. Các chân đèn báo trên Dock được giữ nguyên.",
+"Address":"Địa chỉ","Confirm the peripheral operation first.":"Hãy xác nhận thao tác trên thiết bị.",
+"Confirm":"Xác nhận","Relay":"Relay","Readings":"Kết quả đo","No readings yet.":"Chưa có kết quả đo.",
+"Command in progress…":"Đang thực hiện…","Channel {0}":"Kênh {0}","No valid temperature sample.":"Không nhận được nhiệt độ hợp lệ.",
+"Check your input.":"Hãy kiểm tra dữ liệu đã nhập.","Output":"Đầu ra","Display":"Màn hình","Channel {0} is {1}":"Kênh {0} đang {1}"
+});
+function numeric(min,max,value,step=1){
+  const n=field("number",value);n.min=min;n.max=max;n.step=step;return n;
+}
+function addresses(low,high,start=low){
+  return select(Array.from({length:high-low+1},(_,i)=>"0x"+(low+i).toString(16)), "0x"+start.toString(16));
+}
+async function peripheral(item,kind){
+  const ports=await api("ports"), body=item.body;
+  if(!body.isConnected)return;
+  const refresh=btn(t("Refresh devices"),()=>peripheral(item,kind));
+  const shell=block("stack");
+  body.replaceChildren(shell);
+  const output=el("output","measurement",t("No readings yet."));
+  output.setAttribute("aria-live","polite");
+  const report=(value,error=false)=>{output.classList.toggle("error",error);output.textContent=value;if(output.isConnected)output.scrollIntoView({block:"nearest"});};
+  const results=card(t("Readings"),output);
+  let busy=false;
+  function action(name,get,explanation="",style=""){
+    return btn(t(name),async()=>{
+      if(busy)return;
+      const params=get();
+      if(!params)return;
+      if(explanation&&!await dialog(t(name),t(explanation),t("Confirm")))return;
+      busy=true;report(t("Command in progress…"));
+      try{
+        const data=await api("expansion",{...params,kind,confirm:true});
+        if(data.voltage!==undefined)report(fmt(data.voltage)+" V");
+        else if(data.RELAY0)report([0,1].map(ch=>t("Channel {0} is {1}",ch,t(data["RELAY"+ch].toLowerCase()))).join(" · "));
+        else report(t("Operation completed."));
+      }catch(e){report(e.message,true);}
+      finally{busy=false;}
+    },style);
+  }
+  const warning="This changes a physical output. Check the load and wiring first.";
+  const range=n=>{if(!n.reportValidity())throw Error(t("Check your input."));return n.valueAsNumber;};
+  const intro=el("p","",t("Select the expansion attached to bus 0. No signal is sent until you choose an operation."));
+  if(!ports.i2c&&kind!=="temperature"){
+    shell.append(card(t("Peripherals"),el("p","",t("I²C bus 0 is unavailable.")),refresh));return;
+  }
+  if(kind==="relay"){
+    const address=addresses(32,39,39);
+    const common=()=>({address:Number(address.value)});
+    const controls=card(t("Relay"),block("stack",intro,label(t("I²C address"),address),
+      block("bar",action("Read both relays",()=>({...common(),mode:"read"}),"","primary"),
+      action("Initialize",()=>({...common(),mode:"init"}),"Initialize both relays in the off state."))));
+    for(const ch of [0,1]){
+      const set=state=>({...common(),mode:"set",channel:ch,state});
+      controls.append(row(el("strong","",t("Channel {0}",ch)),action("Turn on",()=>set(1),warning),action("Turn off",()=>set(0),warning)));
+    }
+    shell.append(controls,results);
+  }
+
+  if(kind==="adc"){
+    const address=addresses(72,73), ch=select([0,1,2,3],0);
+    const read=()=>({mode:"read",address:Number(address.value),channel:Number(ch.value)});
+    shell.append(card(t("ADC Expansion"),block("stack",el("p","",t("Check the switch and select the I²C address printed on the board.")),
+      block("split",label(t("I²C address"),address),label(t("Channel"),ch)),
+      action("Read voltage",read,"","primary"))),results);
+  }
+  if(kind==="power"){
+    shell.append(card("Power Dock 2",block("stack",el("p","",t("Voltage only. The Dock indicator pins are left untouched.")),
+      action("Read battery",()=>({mode:"read"}),"","primary"))),results);
+  }
+  if(kind==="servo"){
+    const ch=select(Array.from({length:16},(_,i)=>i),0), hz=numeric(24,1526,50),duty=numeric(0,100,0,.01),delay=numeric(0,100,0,.01);
+    shell.append(card("PWM Expansion · 0x5a",block("stack",el("p","",t("All 16 channels use the same frequency. Initialization clears the outputs.")),
+      block("split",label(t("Channel"),ch),label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),label(t("Delay (%)"),delay)),
+      block("bar",action("Apply output",()=>({mode:"set",channel:Number(ch.value),hz:range(hz),duty:range(duty),delay:range(delay)}),warning,"primary"),
+      action("Initialize",()=>({mode:"init"}),warning),action("Sleep",()=>({mode:"sleep"}),warning)))),results);
+  }
+  if(kind==="oled"){
+    const line=numeric(0,7,0), col=numeric(0,20,0), text=field("text"),bright=numeric(0,255,160);
+    text.maxLength=168;text.placeholder="OmegaPI";
+    const scroll=select(["Left","Right","Diagonal left","Diagonal right","Stop"],"Stop");
+    const dir=["left","right","diagonal-left","diagonal-right","stop"];
+    const screen=block("stack",intro,block("bar",action("Initialize",()=>({mode:"init"}),warning),
+      action("Clear display",()=>({mode:"clear"}),warning)),
+      label(t("Text"),text),block("split",label(t("Row"),line),label(t("Column"),col)),
+      action("Write to display",()=>({mode:"write",text:text.value,row:range(line),column:range(col)}),"","primary"));
+    const options=block("stack",label(t("Brightness"),bright),action("Set brightness",()=>({mode:"brightness",value:range(bright)})),
+      block("bar",action("Invert",()=>({mode:"invert",state:1})),action("Normal",()=>({mode:"invert",state:0})),
+        action("Turn on",()=>({mode:"power",state:1})),action("Turn off",()=>({mode:"power",state:0}))),
+      label(t("Scroll"),scroll),action("Apply changes",()=>({mode:"scroll",direction:dir[scroll.selectedIndex]})));
+    shell.append(block("split",card("OLED · 0x3c",screen),card(t("Display"),options)),results);
+  }
+  if(kind==="temperature"){
+    const names=ports.thermometers;
+    const sensors=card(t("1-Wire thermometers"),refresh);
+    if(!names.length)sensors.append(el("p","",t("No 1-Wire thermometers are attached.")));
+    for(const sensor of names){
+      const value=el("output","","—");
+      sensors.append(row(el("strong","",sensor),value,btn(t("Read temperature"),async()=>{
+        const data=await api("temperature",{sensor});value.textContent=fmt(data.celsius)+" °C";
+      })));
+    }
+    shell.append(sensors);
+  }
+}

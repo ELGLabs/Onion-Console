@@ -19,6 +19,9 @@ APPS = (
     "calculator",
     "resistor-calculator",
     "settings",
+    "oled",
+    "relay",
+    "webcam",
 )
 
 
@@ -71,7 +74,14 @@ def build():
         sources["omegapi/tests/" + src.name] = src
     version = json.loads((ROOT / "package.json").read_text())["version"]
     (out / "VERSION").write_text(version + "\n")
-    for name in ("index.html", "console.js", "console.css", "mark.svg", "locale.js"):
+    for name in (
+        "index.html",
+        "console.js",
+        "console.css",
+        "mark.svg",
+        "locale.js",
+        "peripherals.js",
+    ):
         src = ROOT / "ui" / name
         sources["omegapi/ui/" + name] = src
         shutil.copyfile(src, public / name)

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Hardware operations must be explicit and constrained to the selected bus."""
+
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import device
+
+
+class Expansions(unittest.IsolatedAsyncioTestCase):
+    async def test_readers(self):
+        with patch.object(device, "execute", return_value='{"voltage": 1.32}') as run:
+            data = await device.expansion(
+                dict(kind="adc", mode="read", address=73, channel=2, confirm=True)
+            )
+            self.assertEqual(data, {"voltage": 1.32})
+            run.assert_awaited_once_with(
+                "-j", "-s", "0x49", "2", binary="/usr/local/sbin/adc-exp", timeout=14
+            )
+        with (
+            patch.object(
+                device, "ports", return_value={"thermometers": ["28-123456789abc"]}
+            ),
+            patch.object(device, "read", return_value="crc YES\n00 t=-1750"),
+        ):
+            self.assertEqual(device.temperature("28-123456789abc"), {"celsius": -1.75})
+            with self.assertRaises(ValueError):
+                device.temperature("unavailable")
+
+    def test_display_and_relay(self):
+        self.assertEqual(
+            device.expansion_command(
+                dict(
+                    kind="relay",
+                    mode="set",
+                    address=39,
+                    channel=1,
+                    state=1,
+                    confirm=True,
+                )
+            ),
+            ["relay-exp", "-j", "-a", "0x27", "1", "1"],
+        )
+        self.assertEqual(
+            device.expansion_command(
+                dict(
+                    kind="oled",
+                    mode="write",
+                    row=1,
+                    column=2,
+                    text="Hello",
+                    confirm=True,
+                )
+            ),
+            ["oled-exp", "-j", "--", "cursor", "1,2", "write", "Hello"],
+        )
+        self.assertEqual(
+            device.expansion_command(
+                dict(
+                    kind="servo", mode="set", channel=14, hz=50, duty=7.5, confirm=True
+                )
+            ),
+            ["pwm-exp", "-j", "-f", "50", "14", "7.5", "0"],
+        )
+
+    async def test_invalid_commands_do_not_touch_the_hardware(self):
+        with patch.object(device, "execute") as process:
+            for fields in [
+                dict(kind="relay", address=39, mode="init", confirm=False),
+                dict(kind="adc", channel=4, address=72, mode="read"),
+                dict(kind="relay", channel=2, address=39, mode="set", state=0),
+                dict(kind="servo", channel=1, mode="set", duty=float("nan"), hz=50),
+                dict(kind="oled", mode="write", row=0, column=0, text="Á"),
+                dict(kind="oled", mode="scroll", direction="down"),
+                dict(kind="oled", mode="draw", path="/tmp/photo"),
+                dict(kind="power", mode="pulse"),
+            ]:
+                with self.subTest(fields=fields), self.assertRaises(ValueError):
+                    await device.expansion({"confirm": True, **fields})
+            process.assert_not_awaited()

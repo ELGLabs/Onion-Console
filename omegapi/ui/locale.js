@@ -2,6 +2,8 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Close app":"Đóng ứng dụng","Could not load this app. Try again.":"Không thể tải ứng dụng. Hãy thử lại.",
+"OLED Control":"Màn hình OLED","Relay Control":"Điều khiển relay","PWM Expansion":"Bo PWM","Sensor Monitor":"Cảm biến ADC",
 "Allow site storage to remember this setting.":"Cho phép lưu dữ liệu trang web để ghi nhớ cài đặt này.",
 "Changing uart2 also changes GPIO20 and GPIO21. Release occupied channels first.":"Đổi uart2 cũng thay đổi GPIO20 và GPIO21. Hãy nhả các kênh đang dùng trước.",
 "Skip to content":"Đến nội dung","Username":"Tên đăng nhập","Password":"Mật khẩu","Sign in":"Đăng nhập","First time here?":"Lần đầu sử dụng?",
