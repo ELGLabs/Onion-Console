@@ -120,8 +120,19 @@ async def main():
 
         device.network = network
         device.execute = fake_execute
+        read = device.read
+        device.read = lambda path, default="": (
+            "Debian ext4 persistent root"
+            if path == "/run/omega-origin"
+            else read(path, default)
+        )
         device.ports = lambda: dict(
-            i2c=True, camera=True, gps=True, dock=True, thermometers=["28-123456789abc"]
+            i2c=True,
+            camera=True,
+            gps=True,
+            dock=True,
+            persistent=True,
+            thermometers=["28-123456789abc"],
         )
         device.temperature = lambda name: dict(celsius=23.42)
 
@@ -471,6 +482,19 @@ async def main():
                         await button("Live view")
                         await page.wait_for_timeout(850)
                         assert calls.get("camera", 0) >= 3
+                        await button("Stop preview")
+                        await page.get_by_label("Photos", exact=True).fill("2")
+                        await page.get_by_label("Seconds between shots").fill("2")
+                        await button("Start time-lapse")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await page.get_by_text(
+                            "Saved 2 of 2 in", exact=False
+                        ).wait_for()
+                        assert len(list(workspace.ROOT.glob("timelapse-*/*.jpg"))) == 2
                     await shot("peripheral-" + name)
                     await button("Home")
                 print("Simulated expansion commands", len(expansion_calls))

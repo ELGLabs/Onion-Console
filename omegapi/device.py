@@ -302,6 +302,7 @@ class NetworkRequests:
 # nodes. It never probes the bus or toggles an output.
 def ports():
     return {
+        "persistent": "Debian ext4 persistent root" in read("/run/omega-origin"),
         "i2c": Path("/dev/i2c-0").exists(),
         "camera": Path("/dev/video0").exists()
         and Path("/usr/local/sbin/omega-camera").exists(),
@@ -415,6 +416,24 @@ async def serial_read(data):
             port, "--baud", rate, binary="/usr/local/sbin/omega-serial", timeout=12
         )
     )
+
+
+def camera_destination(data):
+    if "series" not in data and "frame" not in data:
+        return None
+    series, frame = data.get("series"), data.get("frame")
+    if (
+        not isinstance(series, str)
+        or not re.fullmatch(r"timelapse-[0-9]{13}", series)
+        or type(frame) is not int
+        or not 1 <= frame <= 120
+    ):
+        raise ValueError("Invalid time-lapse frame.")
+    if "Debian ext4 persistent root" not in read("/run/omega-origin"):
+        raise ValueError("Time-lapse requires a Persistent card.")
+    if shutil.disk_usage("/").free < 33 << 20:
+        raise ValueError("Leave 32 MiB free on the board.")
+    return f"{series}/{frame:04}.jpg"
 
 
 async def camera():

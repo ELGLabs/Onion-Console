@@ -11,6 +11,32 @@ import device
 
 
 class Expansions(unittest.IsolatedAsyncioTestCase):
+    def test_camera_series_writes_only_numbered_workspace_frames(self):
+        sample = {"series": "timelapse-1672531200000", "frame": 1}
+        self.assertIsNone(device.camera_destination({"confirm": True}))
+        with patch.object(device, "read", return_value="RAM"):
+            with self.assertRaisesRegex(ValueError, "Persistent"):
+                device.camera_destination(sample)
+        with (
+            patch.object(device, "read", return_value="Debian ext4 persistent root"),
+            patch.object(device.shutil, "disk_usage") as space,
+        ):
+            space.return_value.free = 34 << 20
+            self.assertEqual(
+                device.camera_destination(sample), "timelapse-1672531200000/0001.jpg"
+            )
+            for extra in [
+                {"frame": False},
+                {"frame": 121},
+                {"series": "../test"},
+                {"frame": 0},
+            ]:
+                with self.assertRaises(ValueError):
+                    device.camera_destination({**sample, **extra})
+            space.return_value.free = 32 << 20
+            with self.assertRaisesRegex(ValueError, "32 MiB"):
+                device.camera_destination(sample)
+
     async def test_readers(self):
         with patch.object(device, "execute", return_value='{"voltage": 1.32}') as run:
             data = await device.expansion(

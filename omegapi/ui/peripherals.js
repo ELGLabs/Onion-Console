@@ -135,44 +135,81 @@ Object.assign(vi,{
 "GPS data stays on your local network.":"Dữ liệu GPS chỉ ở trong mạng nội bộ.",
 "Start preview":"Bắt đầu xem","Capture in progress…":"Đang chụp ảnh…","Serial sample":"Mẫu dữ liệu nối tiếp"
 });
+Object.assign(vi,{
+"Time-lapse":"Chụp định kỳ","Seconds between shots":"Số giây giữa các ảnh","Photos":"Số ảnh","Start time-lapse":"Bắt đầu chụp","Stop time-lapse":"Dừng chụp",
+"Save photos to the SD card?":"Lưu ảnh vào thẻ SD?","Saved {0} of {1} in {2}":"Đã lưu {0}/{1} ảnh trong {2}",
+"Open Files & Editor":"Mở Tệp và soạn thảo","Time-lapse requires a Persistent card.":"Chụp định kỳ cần thẻ SD lưu dữ liệu.",
+"Leave 32 MiB free on the board.":"Hãy để trống ít nhất 32 MiB trên bo.",
+"Save up to {0} photos in Files & Editor. Keep this app in the foreground.":"Lưu tối đa {0} ảnh trong Tệp và soạn thảo. Giữ ứng dụng này ở phía trước.",
+"Live images stay in your browser. Time-lapse saves JPEG files in your workspace. Both stop when you leave this app.":"Ảnh trực tiếp chỉ ở trên trình duyệt. Chụp định kỳ lưu tệp JPEG vào thư mục làm việc. Cả hai dừng khi bạn rời ứng dụng."
+});
 function cameraView(item,ports,refresh){
   if(!ports.camera){
     item.body.replaceChildren(card(t("USB camera"),el("p","",t("Connect a USB webcam with MJPEG support, then refresh.")),refresh));return;
   }
-  let url="",active=false,timer,busy=false,closed=false;
+  let url="",active="",timer,busy=false,closed=false,sequence=null;
   const frame=el("img","preview");frame.alt=t("USB camera");frame.hidden=true;
-  const state=el("p","",""),save=el("a","",t("Download photo"));
+  const state=el("p","",""),save=el("a","",t("Download photo")),progress=el("p");
+  state.setAttribute("role","status");progress.setAttribute("role","status");
   save.download="omega.jpg";save.hidden=true;
-  const stop=()=>{
-    active=false;clearTimeout(timer);play.textContent=t("Live view");
-  };
+  const interval=numeric(2,3600,10), count=numeric(2,120,12);
+  function controls(){
+    single.disabled=busy||!!active;
+    play.disabled=active==="series"||(!active&&busy);
+    play.textContent=active==="live"?t("Stop preview"):t("Live view");
+    lapse.disabled=active==="live"||(!active&&busy);
+    lapse.textContent=active==="series"?t("Stop time-lapse"):t("Start time-lapse");
+    interval.disabled=count.disabled=active==="series";
+  }
+  const stop=()=>{active="";clearTimeout(timer);controls();};
   const capture=async()=>{
     if(busy||closed)return;
-    busy=true;single.disabled=true;
+    const series=active==="series"?sequence:null;
+    busy=true;controls();
     if(!url)state.textContent=t("Capture in progress…");
     try{
-      const image=await api("camera",{confirm:true},true);
+      const options=series?{series:series.path,frame:series.saved+1}:{};
+      const image=await api("camera",{confirm:true,...options},true);
       if(closed)return;
       if(url)URL.revokeObjectURL(url);
       url=URL.createObjectURL(image);frame.src=url;save.href=url;
       frame.hidden=save.hidden=false;state.textContent=size(image.size);
+      if(series){
+        series.saved++;
+        progress.textContent=t("Saved {0} of {1} in {2}",series.saved,series.count,series.path);
+        if(series.saved>=series.count)stop();
+      }
     }catch(e){stop();state.textContent=e.message;}
-    finally{busy=false;single.disabled=active;}
-    if(active&&!closed)timer=setTimeout(capture,600);
+    finally{busy=false;controls();}
+    if(active&&!closed)timer=setTimeout(capture,series?series.interval:600);
   };
   const single=btn(t("Take photo"),capture,"primary");
   const play=btn(t("Live view"),()=>{
-    if(active){stop();single.disabled=busy;return;}
+    if(active){stop();return;}
     if(busy)return;
-    active=true;play.textContent=t("Stop preview");capture();
+    active="live";capture();
   });
-  const hide=()=>{if(document.hidden||item.view.hidden){stop();single.disabled=busy;}};
+  const lapse=btn(t("Start time-lapse"),async()=>{
+    if(active){stop();return;}
+    if(busy||!interval.reportValidity()||!count.reportValidity())return;
+    if(!await dialog(t("Save photos to the SD card?"),t("Save up to {0} photos in Files & Editor. Keep this app in the foreground.",count.value),t("Confirm")))return;
+    const path="timelapse-"+Date.now();
+    busy=true;controls();
+    try{await api("mkdir",{path});}
+    finally{busy=false;controls();}
+    if(closed||document.hidden||item.view.hidden)return;
+    sequence={saved:0,path,count:count.valueAsNumber,interval:interval.valueAsNumber*1000};
+    active="series";capture();
+  });
+  const hide=()=>{if(document.hidden||item.view.hidden)stop();};
   document.addEventListener("visibilitychange",hide);
-  item.blur=()=>{stop();single.disabled=busy;};
+  item.blur=stop;
   item.cleanup=()=>{closed=true;stop();document.removeEventListener("visibilitychange",hide);if(url)URL.revokeObjectURL(url);};
-  item.body.replaceChildren(card(t("USB camera"),block("stack",
-    el("p","",t("The preview stops when you switch apps. Nothing is saved on the board.")),
-    block("bar",single,play,save),state,frame)));
+  const panel=block("stack",block("split",label(t("Seconds between shots"),interval),label(t("Photos"),count)),
+    block("bar",lapse,btn(t("Open Files & Editor"),()=>openApp("editor"))),progress);
+  item.body.replaceChildren(block("",card(t("USB camera"),block("stack",
+    el("p","",t("Live images stay in your browser. Time-lapse saves JPEG files in your workspace. Both stop when you leave this app.")),
+    block("bar",single,play,save),state,frame)),card(t("Time-lapse"),ports.persistent?panel:el("p","",t("Time-lapse requires a Persistent card.")))));
 }
 
 function serialView(item,kind,ports,refresh){
