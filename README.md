@@ -1,3 +1,14 @@
+# OmegaPI Console
+
+**[Build and use the Debian port](omegapi/README.md)** · [OmegaPI images](https://github.com/ELGLabs/OmegaPI/releases)
+
+The `OmegaPI` branch adds a standalone Debian port in [omegapi/](omegapi/).
+It keeps the original app manifests and icons, with a new desktop, file manager,
+terminal and hardware controls. See [upstream](https://github.com/OnionIoT/Onion-Console)
+for the original OpenWrt implementation.
+
+## Original OpenWrt documentation
+
 # Onion-Console
 Web application for accessing Onion devices
 

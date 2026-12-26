@@ -1,0 +1,4 @@
+#%PAM-1.0
+# SPDX-License-Identifier: AGPL-3.0-only
+@include common-auth
+@include common-account

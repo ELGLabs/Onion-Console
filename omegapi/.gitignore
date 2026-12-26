@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+__pycache__/
+.taste-skill/
+.shots/
+*.pyc
+
+.ruff_cache/

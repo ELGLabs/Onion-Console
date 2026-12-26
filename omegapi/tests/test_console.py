@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Host tests use a temporary workspace and never write hardware pins."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import device
+import workspace
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name) / "work"
+        ctx = patch.object(workspace, "ROOT", root)
+        ctx.start()
+        self.addCleanup(ctx.stop)
+
+    def test_workflow(self):
+        workspace.change("apps", "mkdir")
+        rev = workspace.put("apps/demo.py", b"print(1)")["revision"]
+        self.assertEqual(workspace.get("apps/demo.py", True)["text"], "print(1)")
+        workspace.put("apps/demo.py", b"print(2)", rev)
+        with self.assertRaises(ValueError):
+            workspace.put("apps/demo.py", b"print(3)", rev)
+        self.assertEqual(workspace.get("apps/demo.py"), b"print(2)")
+        with self.assertRaises(FileExistsError):
+            workspace.put("apps/demo.py", b"")
+        workspace.change("apps/demo.py", "rename", "main.py")
+        self.assertEqual(workspace.listing("apps")["files"][0]["name"], "main.py")
+        workspace.change("apps/main.py", "delete")
+        workspace.change("apps", "delete")
+        self.assertEqual(workspace.listing("")["files"], [])
+
+    def test_reject_non_regular_and_linked_files(self):
+        workspace.put("original", b"example")
+        (workspace.ROOT / "sym").symlink_to("original")
+        os.link(workspace.ROOT / "original", workspace.ROOT / "link")
+        self.assertEqual(workspace.listing("")["files"], [])
+        for name in ("sym", "link", "original"):
+            with self.assertRaises((ValueError, OSError)):
+                workspace.get(name)
+        for path in ("a//b", ".config", "a/../b", "/root", "file\n", "a\\b"):
+            with self.assertRaises(ValueError):
+                workspace.parts(path)
+
+    def test_limits(self):
+        with self.assertRaises(ValueError):
+            workspace.put("huge", b"x" * (1 + workspace.MAX_FILE))
+        workspace.put("data", b"a\x00b")
+        with self.assertRaises(ValueError):
+            workspace.get("data", True)
+        self.assertEqual(workspace.get("data"), b"a\x00b")
+
+    def test_pins_and_dock(self):
+        self.assertEqual(
+            device.hardware_command(dict(kind="gpio", pin=14, mode="get")),
+            ["gpio", "get", "14"],
+        )
+        for pin in (19, 38, 15, False, 18, 20, 21, ["14"], "14"):
+            with self.assertRaises(ValueError):
+                device.hardware_command(dict(kind="gpio", mode="set", pin=pin, value=1))
+        for mode in ("reset", "signature", "flash"):
+            with self.assertRaises(ValueError):
+                device.hardware_command(dict(kind="arduino", mode=mode))
+        with self.assertRaises(ValueError):
+            device.hardware_command(dict(kind="arduino", mode="flash", confirm=True))
+        self.assertEqual(
+            device.hardware_command(
+                dict(kind="arduino", mode="signature", confirm=True)
+            ),
+            ["arduino", "signature"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

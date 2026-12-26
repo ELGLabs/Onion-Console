@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Build a self-contained, offline console, including corresponding source."""
+
+import gzip
+import hashlib
+import json
+import shutil
+import tarfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+UPSTREAM = ROOT.parent / "www/apps"
+APPS = (
+    "terminal",
+    "editor",
+    "gpio",
+    "pwm",
+    "calculator",
+    "resistor-calculator",
+    "settings",
+)
+
+
+def pack(path, files):
+    with (
+        path.open("wb") as out,
+        gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as gz,
+    ):
+        with tarfile.open(fileobj=gz, mode="w") as archive:
+            for label, src in sorted(files.items()):
+                info = tarfile.TarInfo("Onion-Console/" + label)
+                info.size = src.stat().st_size
+                info.mode = 0o755 if src.name == "omega-web" else 0o644
+                with src.open("rb") as f:
+                    archive.addfile(info, f)
+
+
+def build():
+    out = ROOT / "dist"
+    if out.is_symlink():
+        raise ValueError("Unexpected output directory")
+    if out.exists():
+        shutil.rmtree(out)
+    public = out / "public"
+    public.mkdir(parents=True)
+    sources = {"LICENSE": ROOT.parent / "LICENSE"}
+    files = [
+        "server.py",
+        "workspace.py",
+        "device.py",
+        "omega-web",
+        "build.py",
+        "package.json",
+        "package-lock.json",
+        "README.md",
+        "omegapi.pam",
+    ]
+    for name in files:
+        src = ROOT / name
+        sources["omegapi/" + name] = src
+        if name in (
+            "server.py",
+            "device.py",
+            "workspace.py",
+            "omega-web",
+            "omegapi.pam",
+        ):
+            shutil.copyfile(src, out / name)
+    for src in sorted((ROOT / "tests").glob("*.py")):
+        sources["omegapi/tests/" + src.name] = src
+    version = json.loads((ROOT / "package.json").read_text())["version"]
+    (out / "VERSION").write_text(version + "\n")
+    for name in ("index.html", "console.js", "console.css", "mark.svg"):
+        src = ROOT / "ui" / name
+        sources["omegapi/ui/" + name] = src
+        shutil.copyfile(src, public / name)
+    catalog = []
+    for kind in APPS:
+        folder = UPSTREAM / ("onion-" + kind)
+        app = json.loads((folder / "app.json").read_text())
+        if app["id"] != folder.name or not app["icon"]:
+            raise ValueError(kind)
+        for item in ("app.json", "icon.png"):
+            sources[f"www/apps/{folder.name}/{item}"] = folder / item
+        shutil.copyfile(folder / "icon.png", public / (kind + ".png"))
+        catalog.append(dict(id=kind, name=app["name"]))
+    (public / "apps.json").write_text(json.dumps(catalog))
+    dep = ROOT / "node_modules/@xterm"
+    for name in ("xterm", "addon-fit"):
+        folder = dep / name
+        shutil.copyfile(folder / "lib" / (name + ".js"), public / (name + ".js"))
+        shutil.copyfile(folder / "LICENSE", public / (name + "-LICENSE.txt"))
+    # Keep a visible keyboard focus ring when the terminal receives focus.
+    style = (
+        (dep / "xterm/css/xterm.css")
+        .read_text()
+        .replace("outline: none;", "outline: 2px solid #49c9ab;")
+    )
+    (public / "xterm.css").write_text(style)
+    shutil.copyfile(ROOT.parent / "LICENSE", public / "LICENSE.txt")
+    pack(public / "source.tar.gz", sources)
+    manifest = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(public.iterdir())
+    }
+    (out / "assets.json").write_text(json.dumps(manifest, sort_keys=True) + "\n")
+    print(
+        "OmegaPI Console",
+        version,
+        len(manifest),
+        "files",
+        sum(p.stat().st_size for p in public.iterdir()),
+        "bytes",
+    )
+
+
+if __name__ == "__main__":
+    build()

@@ -1,0 +1,42 @@
+# OmegaPI Console
+
+An offline port of Onion Console for Debian 12 on the Omega2+ and Omega2S+.
+The launcher uses the original application manifests and icons with a new
+client for current browsers. The server uses PAM, HTTPS and the separate
+`omega` command. The original Polymer and OpenWrt RPC services are not run.
+
+## Open the console
+
+Connect to the board's own Wi-Fi. Set a private root password over SSH or
+UART before signing in. Run `omega-web fingerprint` and compare the SHA-256
+fingerprint with the certificate shown by the browser for
+**https://192.168.3.1/**. The certificate is generated locally on first use.
+The HTTP entry point redirects to HTTPS.
+
+- The launcher keeps open apps in the side dock. Use **Manage apps** to
+  choose which local tools appear on Home.
+- Terminal runs Debian's `/bin/login` in a PTY. Sign in again, then use
+  `exit` before closing. Connections close when the web session ends.
+- Files & Editor works inside `/root/OmegaPI`. Text files up to 256 KiB can
+  be edited. Upload and download support up to 1 MiB per file. Use SFTP
+  for larger transfers. Hidden entries, links and device nodes are excluded.
+- Wi-Fi edits are staged. **Apply changes** restarts the radio and closes
+  network sessions. Use the Persistent image for saved networks.
+- GPIO, PWM, LED and Arduino Dock actions call OmegaPI's hardware commands.
+  Check your circuit before driving pins. The Dock reset and signature
+  commands interrupt the current sketch. The web controls do not flash it.
+
+## Build
+
+From this directory, run `npm ci --ignore-scripts` and `npm run build`.
+The build requires Python 3.11 and Node with npm. The board runs Python
+without Node. OmegaPI integrates `dist/` with `python3-tornado`,
+`python3-ptyprocess`, `python3-pampy`, `python3-six` and OpenSSL.
+See [OmegaPI](https://github.com/ELGLabs/OmegaPI) for the full image.
+
+The **Source** link gives the corresponding console sources, build scripts,
+unmodified Onion assets, dependency lock and license. The original app
+names and icons come from [OnionIoT/Onion-Console](https://github.com/OnionIoT/Onion-Console)
+under the repository's [AGPLv3](../LICENSE). The Debian port was modified
+by ELGLabs in December 2026. The bundled xterm.js and Fit addon retain
+their MIT notices. This is an independent port.
