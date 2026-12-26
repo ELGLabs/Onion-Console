@@ -2,6 +2,7 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"On via Ethernet":"Bật qua Ethernet",
 "Set up your Omega":"Thiết lập Omega","Your Debian login is ready. Set a private access point password and add a router, or keep using the Omega offline.":"Bạn đã đăng nhập Debian. Hãy đặt mật khẩu riêng cho điểm phát rồi thêm mạng Wi-Fi, hoặc tiếp tục dùng Omega ngoại tuyến.",
 "Later":"Để sau","Finish setup":"Hoàn tất","Install":"Cài đặt","Built in":"Tích hợp",
 "Close this app first. Your files will be kept.":"Hãy đóng ứng dụng này trước. Tệp của bạn sẽ được giữ lại.",

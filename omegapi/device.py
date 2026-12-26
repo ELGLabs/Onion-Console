@@ -320,6 +320,10 @@ def expansion_command(form):
     kind, mode = form.get("kind"), form.get("mode")
     if form.get("confirm") is not True:
         raise ValueError("Confirm the peripheral operation first.")
+    if kind == "qwiic" and mode in ("amg8833", "bme280"):
+        addresses = (104, 105) if mode == "amg8833" else (118, 119)
+        address = number(form.get("address"), addresses)
+        return ["qwiic-exp", "-j", mode, "--address", address]
     if kind == "adc" and mode == "read":
         address = number(form.get("address"), (72, 73))
         ch = number(form.get("channel"), range(4))
@@ -528,6 +532,7 @@ OPTIONAL = frozenset(
         "adc",
         "power",
         "temperature",
+        "qwiic",
         "webcam",
         "gps",
         "serial",

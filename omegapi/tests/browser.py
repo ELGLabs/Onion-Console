@@ -168,6 +168,10 @@ async def main():
 
         async def demo_expansion(req):
             expansion_calls.append(device.expansion_command(req))
+            if req["kind"] == "qwiic":
+                if req["mode"] == "amg8833":
+                    return {"pixels": [i / 4 + 18 for i in range(64)]}
+                return {"celsius": 25.08, "humidity": 48.3, "hPa": 1006.53}
             if req["kind"] in ["adc", "power"]:
                 return {"voltage": 2.86}
             if req["kind"] == "relay" and req["mode"] == "read":
@@ -423,6 +427,7 @@ async def main():
                     "servo",
                     "power",
                     "adc",
+                    "qwiic",
                     "temperature",
                     "serial",
                     "webcam",
@@ -470,6 +475,26 @@ async def main():
                     if name == "temperature":
                         await button("Read temperature")
                         await body.get_by_text("23.42 °C", exact=True).wait_for()
+                    if name == "qwiic":
+                        await button("Read sensor")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await body.get_by_text("25.08 °C", exact=True).wait_for()
+                        await button("Read thermal grid")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await body.locator(".thermal button").last.wait_for()
+                        assert await body.locator(".thermal button").count() == 64
+                        await body.locator(".thermal button").last.click()
+                        await body.get_by_text(
+                            "Pixel 8, 8 · 33.75 °C", exact=True
+                        ).wait_for()
                     if name == "serial":
                         await button("Read sample")
                         await body.get_by_text("Arduino test input").wait_for()
@@ -498,7 +523,7 @@ async def main():
                     await shot("peripheral-" + name)
                     await button("Home")
                 print("Simulated expansion commands", len(expansion_calls))
-                assert len(expansion_calls) == 5
+                assert len(expansion_calls) == 7
                 for width, height in [
                     (1440, 900),
                     (1024, 768),
@@ -574,6 +599,7 @@ async def main():
                     "webcam",
                     "gps",
                     "serial",
+                    "qwiic",
                 ]:
                     await page.locator(f'#apps button[data-app="{name}"]').click()
                     await page.wait_for_timeout(260)

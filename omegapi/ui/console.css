@@ -150,6 +150,9 @@ textarea{border:1px solid #bbb6d4;resize:vertical;border-radius:11px;background:
 .keypad button{padding-inline:3px}
 .resistor{height:76px;width:220px;max-width:100%;border-radius:24px;margin:24px auto;background:#edd4b0;display:flex;justify-content:space-evenly;overflow:hidden;border:2px solid #b49b73}
 .resistor span{width:10%}
+.thermal{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;width:min(100%,24rem);margin:1rem auto}
+.thermal button{border:0;border-radius:4px;aspect-ratio:1;min-height:0;padding:0}
+.thermal+output{font:600 1rem/1.5 Manrope,system-ui,sans-serif}
 .preview{display:block;width:min(100%,640px);height:auto;border-radius:12px}
 .measurement,.sample{overflow-wrap:anywhere}
 .box a{color:var(--accent);font-weight:700;padding:10px 4px}

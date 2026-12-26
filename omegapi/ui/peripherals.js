@@ -2,6 +2,11 @@
 "use strict";
 // Loaded only when opening an expansion. No probes on launch.
 Object.assign(vi, {
+"Read sensor":"Đọc cảm biến","Temperature":"Nhiệt độ","Relative humidity":"Độ ẩm tương đối","Pressure":"Áp suất","Sensor":"Cảm biến",
+"Choose the attached module and address before sampling.":"Chọn đúng mô-đun đã gắn và địa chỉ trước khi lấy mẫu.",
+"The BME280 may wake for a single measurement.":"BME280 có thể thức dậy để đo một lần.",
+"Read thermal grid":"Đọc lưới nhiệt","Select a cell to inspect its temperature.":"Chọn một ô để xem nhiệt độ.",
+"Pixel {0}, {1}":"Ô {0}, {1}","Minimum":"Thấp nhất","Maximum":"Cao nhất",
 "Select the expansion attached to bus 0. No signal is sent until you choose an operation.":"Chọn bo mở rộng trên bus 0. Chỉ khi bạn chọn thao tác, bo mới gửi tín hiệu.",
 "I²C bus 0 is unavailable.":"Không có bus I²C số 0.","Refresh devices":"Cập nhật thiết bị","I²C address":"Địa chỉ I²C",
 "Operation completed.":"Đã thực hiện.","Check the expansion, its I²C address and the connection to the board.":"Kiểm tra bo mở rộng, địa chỉ I²C và dây nối.",
@@ -61,6 +66,36 @@ async function peripheral(item,kind){
   const intro=el("p","",t("Select the expansion attached to bus 0. No signal is sent until you choose an operation."));
   if(!ports.i2c&&kind!=="temperature"){
     shell.append(card(t("Peripherals"),el("p","",t("I²C bus 0 is unavailable.")),refresh));return;
+  }
+  if(kind==="qwiic"){
+    const grid=addresses(104,105,105), env=addresses(118,119,119);
+    const title=t("Choose the attached module and address before sampling.");
+    const load=async(mode,address)=>{
+      if(busy)return;
+      const warning=mode==="bme280"?" "+t("The BME280 may wake for a single measurement."):"";
+      if(!await dialog(mode.toUpperCase()+" · "+address.value,title+warning,t("Confirm")))return;
+      busy=true;report(t("Command in progress…"));
+      try{
+        const data=await api("expansion",{kind,mode,address:Number(address.value),confirm:true});
+        if(data.pixels){
+          const values=data.pixels,chart=block("thermal"),reading=el("output");
+          const low=Math.min(...values),high=Math.max(...values);
+          values.forEach((v,i)=>{
+            const info=t("Pixel {0}, {1}",Math.floor(i/8)+1,i%8+1)+" · "+fmt(v)+" °C";
+            const point=btn("",()=>{reading.textContent=info;});
+            point.style.background="hsl("+(239-226*(v-low)/Math.max(.25,high-low))+" 78% 53%)";
+            point.title=info;point.setAttribute("aria-label",info);point.onfocus=()=>{reading.textContent=info;};
+            chart.append(point);
+          });
+          output.replaceChildren(details([[t("Minimum"),fmt(low)+" °C"],[t("Maximum"),fmt(high)+" °C"]]),chart,reading);
+          reading.textContent=t("Select a cell to inspect its temperature.");
+        }else output.replaceChildren(details([[t("Temperature"),fmt(data.celsius)+" °C"],[t("Relative humidity"),fmt(data.humidity)+" %"],[t("Pressure"),fmt(data.hPa)+" hPa"]]));
+        output.scrollIntoView({block:"nearest"});
+      }catch(e){report(e.message,true);}finally{busy=false;}
+    };
+    shell.append(el("p","",title),block("split",
+      card("BME280",block("stack",label(t("I²C address"),env),btn(t("Read sensor"),()=>load("bme280",env),"primary"))),
+      card("AMG8833",block("stack",label(t("I²C address"),grid),btn(t("Read thermal grid"),()=>load("amg8833",grid),"primary")))),results);
   }
   if(kind==="relay"){
     const address=addresses(32,39,39);
