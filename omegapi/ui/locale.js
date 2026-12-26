@@ -2,6 +2,10 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Router signal":"Tín hiệu bộ định tuyến","Weak signal. Check the antenna and move the Omega closer to the router.":"Tín hiệu yếu. Kiểm tra ăng-ten và đưa Omega đến gần bộ định tuyến.",
+"Enabled":"Đang bật","Disabled":"Đã tắt","Hide network name":"Ẩn tên mạng",
+"Leave the password empty to keep it when the name stays the same.":"Nếu không đổi tên mạng, để trống mật khẩu để giữ mật khẩu hiện tại.",
+"Network names can use up to 32 UTF-8 bytes.":"Tên mạng tối đa 32 byte UTF-8.",
 "Webcam":"Camera USB","Board operation failed. Check the device and pin mode.":"Thao tác thất bại. Kiểm tra thiết bị và chế độ chân.",
 "Close app":"Đóng ứng dụng","Could not load this app. Try again.":"Không thể tải ứng dụng. Hãy thử lại.",
 "OLED Control":"Màn hình OLED","Relay Control":"Điều khiển relay","PWM Expansion":"Bo PWM","Sensor Monitor":"Cảm biến ADC",

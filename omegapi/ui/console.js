@@ -423,6 +423,10 @@ async function wifi(item,pending=false){
   }
   const sharing=status.sharing?t("On via Wi-Fi"):status.ap?t("Local only"):t("Off");
   const current=card(t("Current connections"),details([[t("Local access point"),status.ap||t("Off")],[t("Router"),status.station||t("Not connected")],[t("Internet sharing"),sharing],["SSH",status.ssh?"root@192.168.3.1":t("Stopped")]]));
+  if(status.station&&Number.isFinite(status.signal)){
+    current.append(row(el("strong","",t("Router signal")),tag(status.signal+" dBm",status.signal>=-75)));
+    if(status.signal < -75)current.append(el("p","hint",t("Weak signal. Check the antenna and move the Omega closer to the router.")));
+  }
   const applyHint=pending?t("Saved changes are waiting. Apply them to restart Wi-Fi and reconnect."):t("When the Omega joins a router, it shares the connection on its own Wi-Fi. Applying settings restarts Wi-Fi.");
   const changes=card(pending?t("Ready to apply"):t("Apply saved networks"),block("stack",el("p","",status.persistent?applyHint:t("Use a Persistent card to save profiles. For this RAM session, use omega wifi in Terminal.")),
     btn(t("Refresh status"),refresh)));
@@ -440,14 +444,24 @@ async function wifi(item,pending=false){
     const channel=select(Array.from({length:11},(_,i)=>i+1),existing?.channel||6);
     const form=el("form","stack");
     form.append(label(t("Network name (SSID)"),name),label(t("WPA2 passphrase"),password));
-    if(isAP)form.append(label(t("Channel when offline"),channel));
+    const hidden=field("checkbox");hidden.required=false;hidden.checked=!!existing?.hidden;
+    if(isAP){
+      password.required=!existing;
+      name.oninput=()=>{password.required=!existing||existing.ssid!==name.value;};
+      const visibility=el("label","bar");visibility.append(hidden,t("Hide network name"));
+      form.append(el("small","",t("Leave the password empty to keep it when the name stays the same.")),
+        label(t("Channel when offline"),channel),visibility);
+    }
     const msg=el("p","error");msg.hidden=true;
     const submit=el("button","primary",isAP?t("Save access point"):t("Save network"));
     form.append(el("small","",t("2.4 GHz · WPA2 Personal · 8–63 characters")),msg,submit,
       el("small","",t("Save first, then tap Apply changes to restart Wi-Fi.")));
     form.onsubmit=async e=>{
       e.preventDefault();submit.disabled=true;msg.hidden=true;
-      try{await update({action:"set",role,ssid:name.value,password:password.value,...(isAP?{channel:Number(channel.value)}:{})});}
+      try{
+        if(new TextEncoder().encode(name.value).length>32)throw Error(t("Network names can use up to 32 UTF-8 bytes."));
+        await update({action:"set",role,ssid:name.value,...(password.value?{password:password.value}:{}),...(isAP?{channel:Number(channel.value),hidden:hidden.checked}:{})});
+      }
       catch(err){msg.textContent=err.message;msg.hidden=false;}finally{password.value="";submit.disabled=false;}
     };
     return {form,select:ssid=>{name.value=ssid;password.focus();form.scrollIntoView({block:"center"});}};
@@ -472,7 +486,8 @@ async function wifi(item,pending=false){
     const params={ssid:s.ssid,role:"station"};
     const up=btn(t("Move up"),()=>update({...params,action:"priority",move:"up"}));up.disabled=i===0;
     const down=btn(t("Move down"),()=>update({...params,action:"priority",move:"down"}));down.disabled=i===saved.results.length-1;
-    profiles.append(row(el("strong","",(i+1)+". "+s.ssid),up,down,btn(t("Edit"),()=>station.select(s.ssid)),
+    const toggle=btn(s.enabled===false?t("Enable"):t("Disable"),()=>update({...params,action:s.enabled===false?"enable":"disable"}));
+    profiles.append(row(el("strong","",(i+1)+". "+s.ssid),tag(s.enabled===false?t("Disabled"):t("Enabled"),s.enabled!==false),toggle,up,down,btn(t("Edit"),()=>station.select(s.ssid)),
       btn(t("Remove"),async()=>{if(await dialog(t("Forget {0}?",s.ssid),t("This removes the saved profile."),t("Forget network")))await update({...params,action:"remove"});},"danger")));
   });
   if(!saved.results.length)profiles.append(row(el("small","",t("No saved routers."))));

@@ -194,6 +194,8 @@ async def network(form):
         "status",
         "scan",
         "priority",
+        "enable",
+        "disable",
         "remove",
         "edit",
         "set",
@@ -201,7 +203,9 @@ async def network(form):
         raise ValueError("Unknown Wi-Fi operation")
     if role == "ap" and action not in ("list", "edit", "set"):
         raise ValueError("Use a serial console to disable the AP.")
-    allowed = ("role", "action", "ssid", "password", "channel", "move")
+    allowed = ("role", "action", "ssid", "password", "channel", "move", "hidden")
+    if "hidden" in form and (role != "ap" or type(form["hidden"]) is not bool):
+        raise ValueError("Expected a boolean AP visibility setting.")
     if any(not isinstance(form.get(k, ""), str) for k in ("ssid", "password", "move")):
         raise ValueError("Expected text for Wi-Fi settings")
     req = {k: form[k] for k in allowed if k in form}
