@@ -397,3 +397,56 @@ async def camera():
     ):
         raise ValueError("Check the camera connection and MJPEG support.")
     return image
+
+
+async def settings(form):
+    """Only perform the requested local change. Update checks are opt-in."""
+    mode = form.get("mode")
+    if mode == "zones":
+        from zoneinfo import available_timezones
+
+        return {"zones": sorted(available_timezones())}
+    if form.get("confirm") is not True:
+        raise ValueError("Confirm the settings change first.")
+    if mode == "release":
+        try:
+            return json.loads(
+                await execute(
+                    "-j", "os", "check", binary="/usr/local/sbin/onion", timeout=16
+                )
+            )
+        except (ValueError, OSError):
+            raise ValueError(
+                "Update check failed. Check the router and system clock."
+            ) from None
+    if mode == "hostname":
+        name = form.get("value")
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", name
+        ):
+            raise ValueError("Use 1–63 letters, digits or internal hyphens.")
+        args = ["hostname", "set", name]
+    elif mode == "timezone":
+        zone = form.get("value")
+        if (
+            not isinstance(zone, str)
+            or not re.fullmatch(r"[A-Za-z0-9_+/-]{1,96}", zone)
+            or zone.startswith(("-", "/"))
+        ):
+            raise ValueError("Choose a time zone.")
+        args = ["time", "set", zone]
+    elif mode == "reboot":
+        if form.get("hostname") != platform.node():
+            raise ValueError("Type the current hostname to restart.")
+        subprocess.Popen(
+            ["/bin/sh", "-c", "sleep 3 && exec /sbin/reboot"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True}
+    else:
+        raise ValueError("Unknown setting.")
+    await execute("-j", *args, binary="/usr/local/sbin/onion", timeout=18)
+    return system()

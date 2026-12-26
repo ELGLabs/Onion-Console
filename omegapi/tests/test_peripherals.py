@@ -81,3 +81,48 @@ class Expansions(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(fields=fields), self.assertRaises(ValueError):
                     await device.expansion({"confirm": True, **fields})
             process.assert_not_awaited()
+
+
+class Settings(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_actions(self):
+        with (
+            patch.object(device, "execute") as run,
+            patch.object(device, "system", return_value={"hostname": "demo"}),
+            patch.object(device.subprocess, "Popen") as launch,
+        ):
+            for request in [
+                {"mode": "reboot", "hostname": "wrong", "confirm": True},
+                {"mode": "reboot", "hostname": "demo"},
+                {"mode": "hostname", "value": "host name", "confirm": True},
+                {"mode": "timezone", "value": "/etc/hosts", "confirm": True},
+                {"mode": "release"},
+            ]:
+                with self.assertRaises(ValueError):
+                    await device.settings(request)
+            run.assert_not_awaited()
+            launch.assert_not_called()
+            result = await device.settings(
+                {"mode": "hostname", "value": "demo", "confirm": True}
+            )
+            run.assert_awaited_once_with(
+                "-j",
+                "hostname",
+                "set",
+                "demo",
+                binary="/usr/local/sbin/onion",
+                timeout=18,
+            )
+            self.assertEqual(result["hostname"], "demo")
+
+    async def test_no_implicit_serial_read(self):
+        with patch.object(device, "execute", return_value='{"text":"hello"}') as run:
+            for port in ("uart0", "dock", "gps", "ttyS1"):
+                with self.assertRaises(ValueError):
+                    await device.serial_read({"port": port})
+            with self.assertRaises(ValueError):
+                await device.serial_read({"port": "uart0", "confirm": True})
+            run.assert_not_awaited()
+            result = await device.serial_read(
+                {"port": "dock", "baud": 115200, "confirm": True}
+            )
+            self.assertEqual(result["text"], "hello")

@@ -178,6 +178,7 @@ class Handler(web.RequestHandler):
                 "expansion",
                 "temperature",
                 "serial",
+                "settings",
                 "camera",
                 "files",
                 "read",
@@ -314,6 +315,8 @@ class API(Handler):
             return await asyncio.to_thread(device.temperature, data.get("sensor"))
         if action == "serial":
             return await device.serial_read(data)
+        if action == "settings":
+            return await device.settings(data)
         if action == "camera":
             if data.get("confirm") is not True:
                 raise ValueError("Confirm camera capture.")

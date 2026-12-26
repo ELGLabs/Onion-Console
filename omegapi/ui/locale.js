@@ -2,6 +2,15 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Settings saved.":"Đã lưu cài đặt.","Device name":"Tên thiết bị","This changes the Debian hostname. Your Wi-Fi name stays the same.":"Đổi tên máy Debian và giữ nguyên tên mạng Wi-Fi.",
+"Save hostname":"Lưu tên máy","Change hostname?":"Đổi tên máy?","Choose time zone":"Chọn múi giờ","Save time zone":"Lưu múi giờ","Region and city":"Khu vực và thành phố",
+"Check for updates":"Kiểm tra cập nhật","Installed {0} · Published {1}":"Đang dùng {0} · Đã phát hành {1}","Open release on GitHub":"Xem bản phát hành trên GitHub",
+"Restart board":"Khởi động lại bo","Restart board?":"Khởi động lại bo?","This stops all running programs. Save your work and type {0} to confirm.":"Mọi chương trình sẽ dừng. Hãy lưu công việc và nhập {0} để xác nhận.",
+"Type the current hostname to restart.":"Nhập đúng tên máy hiện tại để khởi động lại.","Restart requested. Wait for the Omega Wi-Fi to return.":"Đã yêu cầu khởi động lại. Chờ mạng Wi-Fi của Omega xuất hiện.",
+"Power":"Nguồn","Save your work before restarting.":"Lưu công việc trước khi khởi động lại.",
+"Check GitHub for an OmegaPI release. This requires Internet and does not install anything.":"Tra phiên bản OmegaPI trên GitHub. Cần Internet. Bo chỉ kiểm tra và không tự cài đặt.",
+"Use 1–63 letters, digits or internal hyphens.":"Dùng 1 đến 63 chữ cái, chữ số hoặc dấu gạch ngang ở giữa.",
+"Update check failed. Check the router and system clock.":"Không kiểm tra được bản cập nhật. Hãy xem kết nối với bộ định tuyến và đồng hồ hệ thống.",
 "Router signal":"Tín hiệu bộ định tuyến","Weak signal. Check the antenna and move the Omega closer to the router.":"Tín hiệu yếu. Kiểm tra ăng-ten và đưa Omega đến gần bộ định tuyến.",
 "Enabled":"Đang bật","Disabled":"Đã tắt","Hide network name":"Ẩn tên mạng",
 "Leave the password empty to keep it when the name stays the same.":"Nếu không đổi tên mạng, để trống mật khẩu để giữ mật khẩu hiện tại.",

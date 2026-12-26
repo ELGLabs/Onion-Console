@@ -555,13 +555,50 @@ async function dock(item){
 }
 async function settings(item){
   const s=await api("status");updateStatus(s);
-  item.body.replaceChildren(block("",card(t("Setup"),block("stack",
-    el("p","",t("Configure your Omega from its local network. Keep the serial cable connected when changing Wi-Fi.")),
+  const zone=el("select");
+  zone.add(new Option(s.zone,s.zone));zone.disabled=true;
+  const name=field("text",s.hostname);name.maxLength=63;name.autocomplete="off";
+  const save=async(mode,value)=>{
+    const info=await api("settings",{mode,value,confirm:true});updateStatus(info);
+    await settings(item);notice(t("Settings saved."));
+  };
+  const hostname=card(t("Device name"),block("stack",label(t("Hostname"),name),
+    el("small","",t("This changes the Debian hostname. Your Wi-Fi name stays the same.")),
+    btn(t("Save hostname"),async()=>{
+      if(name.reportValidity()&&await dialog(t("Change hostname?"),s.hostname+" → "+name.value,t("Save hostname")))await save("hostname",name.value);
+    },"primary")));
+  const choose=btn(t("Choose time zone"),async()=>{
+    const data=await api("settings",{mode:"zones"});
+    zone.replaceChildren(...data.zones.map(z=>new Option(z,z,false,z===s.zone)));
+    zone.disabled=false;choose.hidden=true;saveZone.hidden=false;zone.focus();
+  });
+  const saveZone=btn(t("Save time zone"),()=>save("timezone",zone.value),"primary");saveZone.hidden=true;
+  const time=card(t("Time zone"),block("stack",label(t("Region and city"),zone),choose,saveZone));
+  const update=block("stack");
+  const check=btn(t("Check for updates"),async()=>{
+    try{
+      const data=await api("settings",{mode:"release",confirm:true});
+      const text=el("p","",t("Installed {0} · Published {1}",data.installed,data.available));
+      const link=el("a","",t("Open release on GitHub"));link.href=data.url;link.rel="noreferrer noopener";link.target="_blank";
+      update.replaceChildren(text,link);
+    }catch(e){update.replaceChildren(el("p","error",e.message));}
+  });
+  const power=btn(t("Restart board"),async()=>{
+    const typed=await dialog(t("Restart board?"),t("This stops all running programs. Save your work and type {0} to confirm.",s.hostname),t("Restart board"),t("Hostname"));
+    if(typed===null)return;
+    if(typed!==s.hostname)throw Error(t("Type the current hostname to restart."));
+    await api("settings",{mode:"reboot",confirm:true,hostname:typed});
+    reset();notice(t("Restart requested. Wait for the Omega Wi-Fi to return."));
+  },"danger");
+  const setup=card(t("Setup"),block("stack",
     row(el("strong","",t("1. Debian password")),tag(t("Signed in"))),
     row(el("strong","",t("2. Access point and router")),btn(t("Set up Wi-Fi"),()=>openApp("wifi"))),
-    row(el("strong","",t("3. Storage and devices")),btn(t("Check system"),()=>openApp("status"))))),
-    card(t("Change your password"),block("stack",el("p","",t("Run passwd in Terminal. This also updates SSH and console access and ends existing web sessions.")),btn(t("Open Terminal"),()=>openApp("terminal")))),
-    card(t("About"),details([["Console","OmegaPI "+s.version],[t("Web address"),"https://192.168.3.1"],[t("Workspace"),"/root/OmegaPI"],[t("Certificate fingerprint"),"omega-web fingerprint"],[t("Updates"),t("Install a matching OmegaPI console package. OpenWrt firmware is incompatible.")]]))));
+    row(el("strong","",t("3. Storage and devices")),btn(t("Check system"),()=>openApp("status")))));
+  const password=card(t("Change your password"),block("stack",el("p","",t("Run passwd in Terminal. This also updates SSH and console access and ends existing web sessions.")),btn(t("Open Terminal"),()=>openApp("terminal"))));
+  const about=card(t("About"),details([["Console","OmegaPI "+s.version],[t("Web address"),"https://192.168.3.1"],[t("Workspace"),"/root/OmegaPI"],[t("Certificate fingerprint"),"omega-web fingerprint"]]));
+  const versions=card(t("Updates"),block("stack",el("p","",t("Check GitHub for an OmegaPI release. This requires Internet and does not install anything.")),check,update));
+  item.body.replaceChildren(block("stack",block("split",hostname,time),block("split",setup,password),block("split",versions,about),
+    card(t("Power"),block("bar",el("p","grow",s.persistent?t("Save your work before restarting."):t("Changes reset at reboot")),power))));
 }
 function calculator(item){
   const screen=el("output","","0"),pad=block("keypad");
