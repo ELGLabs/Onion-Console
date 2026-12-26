@@ -338,6 +338,20 @@ async def main():
                         await page.get_by_text("Weak signal.", exact=False).wait_for()
                         await button("Scan networks")
                         await page.get_by_text("-55 dBm", exact=False).first.wait_for()
+                    if app == "pwm":
+                        await button("Start pulses")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Cancel", exact=True)
+                            .click()
+                        )
+                        await button("Start pulses")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await page.get_by_text("GPIO14 updated.", exact=True).wait_for()
                     if app == "gpio":
                         await page.get_by_text("GPIO14", exact=True).wait_for()
                         await button("Blink once")

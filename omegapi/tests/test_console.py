@@ -146,6 +146,22 @@ class WorkspaceTests(unittest.TestCase):
             ["w1", "off"],
         )
 
+    def test_software_pwm(self):
+        form = dict(
+            kind="soft-pwm", mode="set", pin=14, hz=50, percent=10, confirm=True
+        )
+        self.assertEqual(device.hardware_command(form), ["soft-pwm", "14", "50", "10"])
+        for invalid in (
+            dict(pin=19),
+            dict(pin=18),
+            dict(hz=0),
+            dict(hz=1001),
+            dict(hz=200, percent=1),
+            dict(confirm=False),
+        ):
+            with self.assertRaises(ValueError):
+                device.hardware_command({**form, **invalid})
+
     def test_shared_pins_and_led(self):
         with patch.object(
             device, "pin_modes", return_value={"pwm0": "gpio", "uart2": "uart"}

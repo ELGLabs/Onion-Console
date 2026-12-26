@@ -564,6 +564,25 @@ async function pwm(item){
     };
     channels.append(card("PWM"+channel+" · GPIO"+pad,block("stack",label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),block("bar",btn(t("Enable"),()=>apply("set"),"primary"),btn(t("Disable"),()=>apply("off"))))));
   }
+  if(info.softPins?.length){
+    const pin=select(info.softPins,info.pulsing?.[0]??14),hz=field("number",50),duty=field("number",50);
+    hz.min=1;hz.max=1000;duty.min=0;duty.max=100;
+    const apply=async mode=>{
+      if(mode==="set"&&(!hz.reportValidity()||!duty.reportValidity()))return;
+      const target=Number(pin.value);
+      const prompt=mode==="set"?t("Enable PWM on GPIO{0}?",target):t("Release GPIO{0}?",target);
+      const detail=mode==="set"?t("{0} Hz at {1}% duty cycle.",hz.value,duty.value):t("This stops software PWM and returns the pin to input.");
+      if(!await dialog(prompt,detail,t("Confirm")))return;
+      await api("control",{kind:"soft-pwm",mode,pin:target,hz:Number(hz.value),percent:Number(duty.value),confirm:true});
+      await pwm(item);
+      notice(t("GPIO{0} updated.",target));
+    };
+    const active=(info.pulsing||[]).map(p=>"GPIO"+p).join(", ");
+    channels.append(card(t("Software PWM"),block("stack",el("small","",t("For indicator LEDs only. Timing varies under load.")),
+      label(t("General GPIO"),pin),label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),
+      block("bar",btn(t("Start pulses"),()=>apply("set"),"primary"),btn(t("Release"),()=>apply("off"))),
+      el("p","",active?t("Pulsing on {0}",active):t("No active pulses.")))));
+  }
   item.body.replaceChildren(block("",groups,channels));
 }
 async function dock(item){

@@ -128,6 +128,18 @@ def hardware_command(form):
             return ["w1", "off"]
         if mode == "attach":
             return ["w1", "attach", number(form.get("pin"), PINS)]
+    if kind == "soft-pwm" and form.get("confirm") is True:
+        pin = number(form.get("pin"), [p for p in PINS if str(p) != read(W1_CONTROL)])
+        if mode == "set":
+            hz = number(form.get("hz"), range(1, 1001))
+            duty = number(form.get("percent"), range(101))
+            if 0 < int(duty) < 100 and min(int(duty), 100 - int(duty)) * 100 < int(hz):
+                raise ValueError(
+                    "Reduce the frequency or choose a duty cycle closer to 50%."
+                )
+            return ["soft-pwm", pin, hz, duty]
+        if mode == "off":
+            return ["gpio", "release", pin]
     if kind == "gpio" and mode in ("get", "input", "direction", "release", "set"):
         pin = number(form.get("pin"), available_pins(pin_modes()))
         return ["gpio", mode, pin] + (
@@ -202,6 +214,8 @@ def hardware():
     pins = available_pins(mux)
     return dict(
         pins=pins,
+        softPins=[pin for pin in PINS if pin in pins],
+        pulsing=[pin for pin in PINS if (RUN / f"soft-pwm-{pin}").exists()],
         mux=mux,
         led=read("/sys/class/leds/amber:system/brightness"),
         dock=Path("/dev/ttyS1").exists(),

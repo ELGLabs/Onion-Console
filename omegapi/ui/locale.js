@@ -2,6 +2,11 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Confirm":"Xác nhận","Software PWM":"PWM phần mềm","General GPIO":"Chân đa dụng","Start pulses":"Phát xung",
+"Release GPIO{0}?":"Nhả GPIO{0}?","This stops software PWM and returns the pin to input.":"Dừng PWM phần mềm và đưa chân về chế độ đầu vào.",
+"GPIO{0} updated.":"Đã cập nhật GPIO{0}.","For indicator LEDs only. Timing varies under load.":"Chỉ dùng cho đèn báo. Nhịp xung thay đổi khi hệ thống bận.",
+"Pulsing on {0}":"Đang phát trên {0}","No active pulses.":"Chưa phát xung.",
+"Reduce the frequency or choose a duty cycle closer to 50%.":"Giảm tần số hoặc đưa độ rộng xung về gần 50%.",
 "On via Ethernet":"Bật qua Ethernet",
 "Set up your Omega":"Thiết lập Omega","Your Debian login is ready. Set a private access point password and add a router, or keep using the Omega offline.":"Bạn đã đăng nhập Debian. Hãy đặt mật khẩu riêng cho điểm phát rồi thêm mạng Wi-Fi, hoặc tiếp tục dùng Omega ngoại tuyến.",
 "Later":"Để sau","Finish setup":"Hoàn tất","Install":"Cài đặt","Built in":"Tích hợp",
