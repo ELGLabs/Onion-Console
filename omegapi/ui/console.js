@@ -648,7 +648,15 @@ async function settings(item){
     zone.disabled=false;choose.hidden=true;saveZone.hidden=false;zone.focus();
   });
   const saveZone=btn(t("Save time zone"),()=>save("timezone",zone.value),"primary");saveZone.hidden=true;
-  const time=card(t("Time zone"),block("stack",label(t("Region and city"),zone),choose,saveZone));
+  const clock=block("stack");
+  clock.setAttribute("aria-live","polite");
+  const checkClock=btn(t("Check board clock"),async()=>{
+    const data=await api("settings",{mode:"clock"});
+    const state=!data.available?t("Time client unavailable"):!data.running?t("Stopped"):
+      data.synchronized?t("Synchronized"):t("Waiting for a time source");
+    clock.replaceChildren(details([[t("Local time"),data.local.replace("T"," ")],["NTP",state]]));
+  });
+  const time=card(t("Time zone"),block("stack",label(t("Region and city"),zone),row(choose,saveZone,checkClock),clock));
   const update=block("stack");
   const check=btn(t("Check for updates"),async()=>{
     try{

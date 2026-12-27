@@ -140,6 +140,15 @@ class Settings(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result["hostname"], "demo")
 
+    async def test_clock_query_is_bounded_and_read_only(self):
+        with patch.object(device, "execute", return_value='{"available":false}') as run:
+            self.assertEqual(
+                await device.settings({"mode": "clock"}), {"available": False}
+            )
+            run.assert_awaited_once_with(
+                "-j", "time", "status", binary="/usr/local/sbin/onion", timeout=12
+            )
+
     async def test_no_implicit_serial_read(self):
         with patch.object(device, "execute", return_value='{"text":"hello"}') as run:
             for port in ("uart0", "dock", "gps", "ttyS1"):

@@ -531,6 +531,12 @@ async def camera():
 async def settings(form):
     """Only perform the requested local change. Update checks are opt-in."""
     mode = form.get("mode")
+    if mode == "clock":
+        return json.loads(
+            await execute(
+                "-j", "time", "status", binary="/usr/local/sbin/onion", timeout=12
+            )
+        )
     if mode == "zones":
         from zoneinfo import available_timezones
 

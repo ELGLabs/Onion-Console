@@ -2,6 +2,8 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Check board clock":"Kiểm tra giờ trên bo","Local time":"Giờ địa phương","Time client unavailable":"Chưa cài dịch vụ đồng bộ giờ",
+"Synchronized":"Đã đồng bộ","Waiting for a time source":"Đang chờ nguồn giờ",
 "DHCP client":"Nhận IP qua DHCP","DHCP host":"Cấp IP qua DHCP","Wi-Fi bridge":"Chia sẻ Wi-Fi qua cáp",
 "Cable":"Cáp mạng","No link":"Chưa có liên kết","Current mode":"Chế độ hiện tại","At next boot":"Lần khởi động sau",
 "USB storage":"Ổ USB","Read only":"Chỉ đọc","Read and write":"Đọc và ghi",

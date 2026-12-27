@@ -166,6 +166,13 @@ async def main():
             return {"text": "Arduino test input"}
 
         async def mocksettings(data):
+            if data["mode"] == "clock":
+                return dict(
+                    local="2026-12-27T08:30:00+07:00",
+                    running=True,
+                    available=True,
+                    synchronized=True,
+                )
             if data["mode"] == "zones":
                 return {"zones": ["Asia/Ho_Chi_Minh", "Etc/UTC"]}
             if data["mode"] == "release":
@@ -442,6 +449,8 @@ async def main():
                         await page.get_by_text("Read only", exact=True).wait_for()
                         await page.get_by_text("DHCP host", exact=True).wait_for()
                     if app == "settings":
+                        await button("Check board clock")
+                        await page.get_by_text("Synchronized", exact=True).wait_for()
                         await button("Choose time zone")
                         await page.get_by_text("Save time zone", exact=True).wait_for()
                         await button("Check for updates")
@@ -802,6 +811,9 @@ async def main():
                 ]:
                     await page.locator(f'#apps button[data-app="{name}"]').click()
                     await page.wait_for_timeout(260)
+                    if name == "settings":
+                        await button("Kiểm tra giờ trên bo")
+                        await page.get_by_text("Đã đồng bộ", exact=True).wait_for()
                     if name == "status":
                         await page.get_by_text("Ổ USB", exact=True).wait_for()
                         await page.get_by_text("Chỉ đọc", exact=True).wait_for()
