@@ -93,6 +93,9 @@ async def main():
         hotspot = {"ssid": "Omega-12AB", "channel": 6, "address": "192.168.3.1"}
 
         async def network(data):
+            if data["action"] == "set" and data.get("role") == "station":
+                assert data["ssid"] == "Example network"
+                assert data.get("bssid") == "02:00:00:00:00:af"
             if data["action"] == "set" and data.get("role") == "ap":
                 assert "password" not in data
                 hotspot["address"] = data["address"]
@@ -105,6 +108,9 @@ async def main():
                         "local": "omega-12ab.local",
                         "station": "Upstream",
                         "signal": -87,
+                        "route": True,
+                        "routerAddress": "192.0.2.1",
+                        "apChannel": 8,
                         "sharing": True,
                         "ssh": True,
                         "persistent": True,
@@ -192,11 +198,15 @@ async def main():
                     "latitude": 12.5,
                     "longitude": -34.25,
                     "satellites": 7,
+                    "speed": 0,
+                    "course": 274.2,
                 }
             return {"text": "Arduino test input"}
 
         async def mocksettings(data):
-            if data["mode"] == "clock":
+            if data["mode"] in ("clock", "clock-sync"):
+                if data["mode"] == "clock-sync":
+                    assert data["confirm"] is True
                 return dict(
                     local="2026-12-27T08:30:00+07:00",
                     running=True,
@@ -483,6 +493,9 @@ async def main():
                     if app == "settings":
                         await button("Check board clock")
                         await page.get_by_text("Synchronized", exact=True).wait_for()
+                        await button("Sync now")
+                        await page.locator("dialog").get_by_text("Sync now",exact=True).click()
+                        await page.get_by_text("Synchronized", exact=True).wait_for()
                         await button("Choose time zone")
                         await page.get_by_text("Save time zone", exact=True).wait_for()
                         await button("Check for updates")
@@ -497,6 +510,8 @@ async def main():
                         )
                     if app == "wifi":
                         await page.get_by_text("Weak signal.", exact=False).wait_for()
+                        await page.get_by_text("192.0.2.1",exact=True).wait_for()
+                        await page.get_by_text("Active channel",exact=True).wait_for()
                         await button("Scan networks")
                         await page.get_by_text("-55 dBm", exact=False).first.wait_for()
                     if app == "dock" and device.omega_docks:
@@ -720,6 +735,8 @@ async def main():
                 await page.locator(
                     ".view:not([hidden]) input[type=password]"
                 ).first.fill("test-network")
+                await page.get_by_text("Choose a specific router radio",exact=True).click()
+                await page.get_by_label("Router BSSID").fill("02:00:00:00:00:af")
                 await button("Save network")
                 await page.get_by_text("Ready to apply", exact=True).wait_for()
                 await button("Apply changes")
@@ -860,6 +877,8 @@ async def main():
                     if name == "gps":
                         await button("Read fix")
                         await body.get_by_text("-34.25").wait_for()
+                        await body.get_by_text("0 km/h",exact=True).wait_for()
+                        await body.get_by_text("274.2°",exact=True).wait_for()
                     if name == "webcam":
                         await button("Take photo")
                         await body.locator("img.preview").wait_for()

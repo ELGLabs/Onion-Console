@@ -122,6 +122,7 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                 {"mode": "hostname", "value": "host name", "confirm": True},
                 {"mode": "timezone", "value": "/etc/hosts", "confirm": True},
                 {"mode": "release"},
+                {"mode": "clock-sync"},
             ]:
                 with self.assertRaises(ValueError):
                     await device.settings(request)
@@ -147,6 +148,21 @@ class Settings(unittest.IsolatedAsyncioTestCase):
             )
             run.assert_awaited_once_with(
                 "-j", "time", "status", binary="/usr/local/sbin/onion", timeout=12
+            )
+
+    async def test_sync_requires_confirmation_and_never_repeats_write(self):
+        with patch.object(
+            device,
+            "execute",
+            side_effect=[
+                ValueError("unavailable"),
+                '{"running":true,"synchronized":false}',
+            ],
+        ) as run:
+            state = await device.settings({"mode": "clock-sync", "confirm": True})
+            self.assertFalse(state["synchronized"])
+            self.assertEqual(
+                [c.args[2] for c in run.await_args_list], ["sync", "status"]
             )
 
     async def test_no_implicit_serial_read(self):

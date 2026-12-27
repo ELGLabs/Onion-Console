@@ -303,6 +303,8 @@ function serialView(item,kind,ports,refresh){
         if(!sample.signal){data.replaceChildren(el("p","",t("No satellite fix yet. Try again with a clear view of the sky.")));return;}
         const rows=[[t("Latitude"),sample.latitude],[t("Longitude"),sample.longitude]];
         if(sample.altitude!=null)rows.push([t("Altitude"),sample.altitude+" m"]);
+        if(sample.speed!=null)rows.push([t("Speed"),sample.speed+" km/h"]);
+        if(sample.course!=null)rows.push([t("Course"),sample.course+"°"]);
         if(sample.satellites!=null)rows.push([t("Satellites"),sample.satellites]);
         if(sample.utc)rows.push(["UTC",sample.utc]);
         data.replaceChildren(details(rows));

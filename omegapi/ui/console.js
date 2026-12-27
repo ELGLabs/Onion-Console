@@ -455,8 +455,23 @@ async function wifi(item,pending=false){
   const sharing=status.sharing?t(status.uplink==="lan0"?"On via Ethernet":"On via Wi-Fi"):status.ap?t("Local only"):t("Off");
   const activeAddress=status.address||location.hostname;
   const nextAddress=ap.results[0]?.address||activeAddress;
+  pending=pending||!!status.pending;
   const addressChange=activeAddress!==nextAddress;
-  const current=card(t("Current connections"),details([[t("Local access point"),status.ap||t("Off")],[t("Router"),status.station||t("Not connected")],[t("Internet sharing"),sharing],["SSH",status.ssh?"root@"+activeAddress:t("Stopped")],...(status.local?[["mDNS",status.local]]:[])]));
+  const current=card(t("Current connections"),details([
+    [t("Local access point"),status.ap||t("Off")],
+    ...(status.apChannel?[[t("Active channel"),status.apChannel]]:[]),
+    [t("Router"),status.uplink==="lan0"?t("Ethernet"):status.station||t("Not connected")],
+    ...(status.routerAddress?[[t("Gateway"),status.routerAddress]]:[]),
+    [t("Internet sharing"),sharing],["SSH",status.ssh?"root@"+activeAddress:t("Stopped")],
+    ...(status.local?[["mDNS",status.local]]:[])
+  ]));
+  if(status.overlap){
+    current.append(el("p","error",t("The router and Omega use the same subnet. Change Access point IP to a free subnet, save it and apply the changes.")));
+  }else if((status.station||status.uplink==="lan0")&&status.route===false){
+    current.append(el("p","hint",t("No default route. Check DHCP on your router and refresh the status.")));
+  }else if(status.sharing){
+    current.append(el("p","hint",t("Sharing is on. If your phone is still offline, rejoin the Omega Wi-Fi to renew its address.")));
+  }
   if(status.station&&Number.isFinite(status.signal)){
     current.append(row(el("strong","",t("Router signal")),tag(status.signal+" dBm",status.signal>=-75)));
     if(status.signal < -75)current.append(el("p","hint",t("Weak signal. Check the antenna and move the Omega closer to the router.")));
@@ -478,10 +493,21 @@ async function wifi(item,pending=false){
   function networkForm(role,existing){
     const isAP=role==="ap";
     const name=field("text",existing?.ssid||"");name.maxLength=32;name.autocomplete="off";
+    name.autocapitalize="none";name.spellcheck=false;
     const password=field("password");password.minLength=8;password.maxLength=63;password.autocomplete="new-password";
+    const bssid=field("text");bssid.required=false;bssid.autocomplete="off";bssid.spellcheck=false;bssid.autocapitalize="none";
+    bssid.placeholder="02:00:00:00:00:01";bssid.maxLength=17;
+    bssid.pattern="([a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2}";
+    const advanced=el("details");
+    function selectRouter(){
+      const profile=saved.results.find(s=>s.ssid===name.value);
+      password.required=!profile;
+      bssid.value=profile?.bssid||"";
+      advanced.open=!!bssid.value;
+    }
     const channel=select(Array.from({length:11},(_,i)=>i+1),existing?.channel||6);
     const address=field("text",nextAddress);
-    address.autocomplete="off";address.inputMode="decimal";
+    address.autocomplete="off";address.inputMode="url";
     address.pattern="192[.]168[.](0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])[.]1";
     const form=el("form","stack");
     form.append(label(t("Network name (SSID)"),name),label(t("WPA2 passphrase"),password));
@@ -493,6 +519,12 @@ async function wifi(item,pending=false){
       form.append(el("small","",t("Leave the password empty to keep it when the name stays the same.")),
         label(t("Channel when offline"),channel),visibility,label(t("Access point IP"),address),
         el("small","",t("Use a different subnet from your router. For example, 192.168.9.1.")));
+    }else{
+      name.oninput=selectRouter;
+      advanced.append(el("summary","",t("Choose a specific router radio")),label(t("Router BSSID"),bssid),
+        el("small","",t("Leave empty to roam between access points with the same name.")));
+      bssid.oninvalid=()=>{advanced.open=true;};
+      form.append(el("small","",t("Leave the password empty to keep it when the name stays the same.")),advanced);
     }
     const msg=el("p","error");msg.hidden=true;
     const submit=el("button","primary",isAP?t("Save access point"):t("Save network"));
@@ -502,11 +534,13 @@ async function wifi(item,pending=false){
       e.preventDefault();submit.disabled=true;msg.hidden=true;
       try{
         if(new TextEncoder().encode(name.value).length>32)throw Error(t("Network names can use up to 32 UTF-8 bytes."));
-        await update({action:"set",role,ssid:name.value,...(password.value?{password:password.value}:{}),...(isAP?{channel:Number(channel.value),hidden:hidden.checked,address:address.value}:{})});
+        const before=saved.results.find(s=>s.ssid===name.value);
+        const changeBssid=!isAP&&(before?.bssid||"")!==bssid.value;
+        await update({action:"set",role,ssid:name.value,...(password.value?{password:password.value}:{}),...(isAP?{channel:Number(channel.value),hidden:hidden.checked,address:address.value}:changeBssid?{bssid:bssid.value||null}:{})});
       }
       catch(err){msg.textContent=err.message;msg.hidden=false;}finally{password.value="";submit.disabled=false;}
     };
-    return {form,select:ssid=>{name.value=ssid;password.focus();form.scrollIntoView({block:"center"});}};
+    return {form,select:ssid=>{name.value=ssid;password.value="";selectRouter();password.focus();form.scrollIntoView({block:"center"});}};
   }
   const station=networkForm("station"), hotspot=networkForm("ap",ap.results[0]);
   const matches=block("");
@@ -576,12 +610,19 @@ async function settings(item){
   const saveZone=btn(t("Save time zone"),()=>save("timezone",zone.value),"primary");saveZone.hidden=true;
   const clock=block("stack");
   clock.setAttribute("aria-live","polite");
-  const checkClock=btn(t("Check board clock"),async()=>{
-    const data=await api("settings",{mode:"clock"});
+  async function displayClock(sync=false){
+    const data=await api("settings",sync?{mode:"clock-sync",confirm:true}:{mode:"clock"});
     const state=!data.available?t("Time client unavailable"):!data.running?t("Stopped"):
       data.synchronized?t("Synchronized"):t("Waiting for a time source");
     clock.replaceChildren(details([[t("Local time"),data.local.replace("T"," ")],["NTP",state]]));
-  });
+    if(data.running&&data.enabled!==false){
+      if(!data.synchronized)clock.append(el("small","",t("Connect to your router first. A wrong date can prevent HTTPS connections.")));
+      clock.append(btn(t("Sync now"),async()=>{
+        if(await dialog(t("Sync the board clock?"),t("Request time from the configured network time sources."),t("Sync now")))await displayClock(true);
+      }));
+    }
+  }
+  const checkClock=btn(t("Check board clock"),()=>displayClock());
   const time=card(t("Time zone"),block("stack",label(t("Region and city"),zone),row(choose,saveZone,checkClock),clock));
   const update=block("stack");
   const check=btn(t("Check for updates"),async()=>{

@@ -27,6 +27,12 @@ The HTTP entry point redirects to HTTPS.
   to restart Wi-Fi. Rejoin the Omega after the restart. **Internet
   sharing** shows whether it has enabled IPv4 forwarding through the
   router. Actual connectivity depends on the router and the radio link.
+  Check **Gateway** and **Active channel** if devices have trouble getting
+  online. When several access points share a name, open **Choose a specific
+  router radio** and enter its BSSID. Leave the field empty for roaming.
+- **Settings → Check board clock** shows the local time and synchronization
+  state. On a board with the time client running, choose **Sync now** to
+  request a fresh measurement. An offline board can still use local apps.
 - GPIO, PWM, LED and Arduino Dock actions call OmegaPI's hardware commands.
   Check your circuit before driving pins. The Dock reset and signature
   commands interrupt the current sketch. The web controls do not flash it.

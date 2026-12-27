@@ -403,7 +403,18 @@ async def network(form):
         "move",
         "hidden",
         "address",
+        "bssid",
     )
+    if "bssid" in form:
+        value = form["bssid"]
+        if role != "station" or action not in ("edit", "set") or (
+            value is not None and (
+                not isinstance(value, str)
+                or not re.fullmatch(r"(?:[a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2}",value)
+                or int(value[:2],16) & 1 or value=="00:00:00:00:00:00"
+            )
+        ):
+            raise ValueError("Enter a valid router BSSID or leave it empty.")
     if "address" in form and (role != "ap" or not isinstance(form["address"], str)):
         raise ValueError("Use a local address like 192.168.9.1")
     if "hidden" in form and (role != "ap" or type(form["hidden"]) is not bool):
@@ -651,6 +662,17 @@ async def settings(form):
         return {"zones": sorted(available_timezones())}
     if form.get("confirm") is not True:
         raise ValueError("Confirm the settings change first.")
+    if mode == "clock-sync":
+        try:
+            return json.loads(
+                await execute(
+                    "-j", "time", "sync", binary="/usr/local/sbin/onion", timeout=34
+                )
+            )
+        except ValueError:
+            # An offline board can finish the request before it has an NTP
+            # source. Read the actual state once without repeating the request.
+            return await settings({"mode": "clock"})
     if mode == "release":
         try:
             return json.loads(

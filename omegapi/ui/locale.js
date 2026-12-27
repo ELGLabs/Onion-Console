@@ -2,6 +2,16 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Enter a valid router BSSID or leave it empty.":"Nhập BSSID hợp lệ của router hoặc để trống.",
+"Choose a specific router radio":"Chọn một điểm phát cụ thể","Router BSSID":"BSSID của router",
+"Leave empty to roam between access points with the same name.":"Để trống để tự chuyển giữa các điểm phát cùng tên.",
+"Active channel":"Kênh đang dùng","Gateway":"Cổng mạng","Course":"Hướng di chuyển","Speed":"Tốc độ",
+"The router and Omega use the same subnet. Change Access point IP to a free subnet, save it and apply the changes.":"Router và Omega dùng trùng dải mạng. Đổi IP điểm phát sang dải khác, lưu rồi áp dụng.",
+"No default route. Check DHCP on your router and refresh the status.":"Chưa có đường ra mạng. Kiểm tra DHCP trên router rồi cập nhật trạng thái.",
+"Sharing is on. If your phone is still offline, rejoin the Omega Wi-Fi to renew its address.":"Đã bật chia sẻ mạng. Nếu điện thoại vẫn chưa có Internet, hãy kết nối lại Wi-Fi Omega để nhận địa chỉ mới.",
+"Sync now":"Đồng bộ ngay","Sync the board clock?":"Đồng bộ giờ trên bo?",
+"Request time from the configured network time sources.":"Yêu cầu giờ từ các máy chủ thời gian đã cấu hình.",
+"Connect to your router first. A wrong date can prevent HTTPS connections.":"Hãy kết nối router trước. Ngày giờ sai có thể khiến HTTPS không kết nối được.",
 "Check board clock":"Kiểm tra giờ trên bo","Local time":"Giờ địa phương","Time client unavailable":"Chưa cài dịch vụ đồng bộ giờ",
 "Synchronized":"Đã đồng bộ","Waiting for a time source":"Đang chờ nguồn giờ",
 "DHCP client":"Nhận IP qua DHCP","DHCP host":"Cấp IP qua DHCP","Wi-Fi bridge":"Chia sẻ Wi-Fi qua cáp",

@@ -16,6 +16,25 @@ import workspace
 
 
 class WiFiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pin_or_clear_one_station_radio(self):
+        with patch.object(device, "execute", return_value='{"results":[]}') as command:
+            for value in ("02:00:00:00:00:01", None):
+                edit = {
+                    "action": "edit",
+                    "role": "station",
+                    "ssid": "Home",
+                    "bssid": value,
+                }
+                await device.network(edit)
+                self.assertEqual(command.await_args.kwargs["req"], edit)
+            command.reset_mock()
+            for invalid in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", 3, "", False):
+                with self.assertRaises(ValueError):
+                    await device.network({**edit, "bssid": invalid})
+            with self.assertRaises(ValueError):
+                await device.network({**edit, "role": "ap"})
+            command.assert_not_awaited()
+
     async def test_overlapping_requests_share_one_scan(self):
         requests = device.NetworkRequests()
         radio = asyncio.Event()
