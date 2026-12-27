@@ -541,93 +541,19 @@ async function wifi(item,pending=false){
   }else area.prepend(scanBox);
   if(status.persistent)area.append(block("split",card(t("Join a router"),station.form),card(t("Local access point"),hotspot.form)),profiles);
 }
-async function gpio(item){
-  const data=await api("hardware");
-  const light=card(t("System LED"),block("bar",...["on","off","heartbeat"].map(mode=>btn(t(mode),()=>led(mode)))));
-  async function led(mode,options={}){
-    const buttons=light.querySelectorAll("button");
-    buttons.forEach(b=>b.disabled=true);
-    try{
-      await api("control",{kind:"led",mode,...options});
-      notice(mode==="morse"?t("Message complete."):t("LED set to {0}.",t(mode)));
-    }finally{buttons.forEach(b=>b.disabled=false);}
-  }
-  const on=field("number",500),off=field("number",120),message=field("text","SOS");
-  for(const num of [on,off]){num.min=1;num.max=60000;}
-  message.maxLength=8;message.pattern="[a-zA-Z0-9 ]{1,8}";
-  light.append(row(label(t("On (ms)"),on),label(t("Off (ms)"),off),btn(t("timer"),async()=>{
-    if(on.reportValidity()&&off.reportValidity())await led("timer",{on:Number(on.value),off:Number(off.value)});
-  })),row(label(t("Morse (A–Z, 0–9)"),message),btn(t("Blink once"),async()=>{
-    if(message.reportValidity())await led("morse",{message:message.value});
-  })));
-  const pins=card(t("General GPIOs"),el("p","",t("Shared pins appear in GPIO mode. Check your circuit before driving a pin.")),btn(t("Refresh pins"),()=>gpio(item)));
-  for(const pin of data.pins){
-    const state=tag(t(data.modes[pin]),false);
-    const action=async(mode,value)=>{
-      if(mode==="set" && !await dialog(t("Drive GPIO{0} {1}?",pin,t(value?"high":"low")),t("Only continue if the connected circuit permits this output."),t("Set output")))return;
-      const res=await api("control",{kind:"gpio",pin,mode,value});
-      state.textContent=mode==="get"?(res.output==="1"?t("High"):t("Low")):t(res.hardware.modes[pin]);
-    };
-    pins.append(row(el("strong","","GPIO"+pin),state,btn(t("Read"),()=>action("get")),btn(t("Input"),()=>action("input")),btn(t("High"),()=>action("set",1)),btn(t("Low"),()=>action("set",0)),btn(t("Release"),()=>action("release"))));
-  }
-  item.body.replaceChildren(block("",light,pins));
+let dockScript;
+async function loadDockAssets(){
+  if(!dockScript)dockScript=script("docks").catch(error=>{dockScript=null;throw error;});
+  await dockScript;
+  await dockStyle;
 }
-
-
-async function pwm(item){
-  const info=await api("hardware");
-  const groups=card(t("Pin functions"),el("p","",t("Changing uart2 also changes GPIO20 and GPIO21. Release occupied channels first.")));
-  for(const [group,choices] of Object.entries({pwm0:["pwm","gpio"],uart2:["uart","gpio","pwm23"]})){
-    const m=select(choices,info.mux[group]);
-    groups.append(row(el("strong","",group+" · "+(info.mux[group]||t("Unavailable"))),label(t("Function"),m),btn(t("Switch"),async()=>{
-      if(await dialog(t("Switch {0} to {1}?",group,m.value),t("This changes the function of the physical pins."),t("Switch pins"))){
-        await api("control",{kind:"mux",mode:group,function:m.value,confirm:true});await pwm(item);
-      }
-    })));
-  }
-  const channels=block("split");
-  for(const [channel,pad] of [[0,18],[2,20],[3,21]]){
-    const hz=field("number",1000),duty=field("number",50);hz.min=10;hz.max=1000000;duty.min=0;duty.max=100;
-    const apply=async mode=>{
-      if(mode==="set"&&(!hz.reportValidity()||!duty.reportValidity()||!await dialog(t("Enable PWM on GPIO{0}?",pad),t("{0} Hz at {1}% duty cycle.",hz.value,duty.value),t("Enable PWM"))))return;
-      await api("control",{kind:"pwm",mode,channel,hz:Number(hz.value),percent:Number(duty.value)});notice(t("PWM{0} updated.",channel));
-    };
-    channels.append(card("PWM"+channel+" · GPIO"+pad,block("stack",label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),block("bar",btn(t("Enable"),()=>apply("set"),"primary"),btn(t("Disable"),()=>apply("off"))))));
-  }
-  if(info.softPins?.length){
-    const pin=select(info.softPins,info.pulsing?.[0]??14),hz=field("number",50),duty=field("number",50);
-    hz.min=1;hz.max=1000;duty.min=0;duty.max=100;
-    const apply=async mode=>{
-      if(mode==="set"&&(!hz.reportValidity()||!duty.reportValidity()))return;
-      const target=Number(pin.value);
-      const prompt=mode==="set"?t("Enable PWM on GPIO{0}?",target):t("Release GPIO{0}?",target);
-      const detail=mode==="set"?t("{0} Hz at {1}% duty cycle.",hz.value,duty.value):t("This stops software PWM and returns the pin to input.");
-      if(!await dialog(prompt,detail,t("Confirm")))return;
-      await api("control",{kind:"soft-pwm",mode,pin:target,hz:Number(hz.value),percent:Number(duty.value),confirm:true});
-      await pwm(item);
-      notice(t("GPIO{0} updated.",target));
-    };
-    const active=(info.pulsing||[]).map(p=>"GPIO"+p).join(", ");
-    channels.append(card(t("Software PWM"),block("stack",el("small","",t("For indicator LEDs only. Timing varies under load.")),
-      label(t("General GPIO"),pin),label(t("Frequency (Hz)"),hz),label(t("Duty cycle (%)"),duty),
-      block("bar",btn(t("Start pulses"),()=>apply("set"),"primary"),btn(t("Release"),()=>apply("off"))),
-      el("p","",active?t("Pulsing on {0}",active):t("No active pulses.")))));
-  }
-  item.body.replaceChildren(block("",groups,channels));
+async function loadDock(item,name){
+  await loadDockAssets();
+  await renderDock(item,name);
 }
-async function dock(item){
-  const info=await api("hardware"),out=el("pre");
-  const run=async mode=>{
-    if(await dialog(t("Reset the ATmega328P?"),t("This interrupts the sketch. Neither operation writes program memory."),mode==="signature"?t("Read signature"):t("Reset Dock"))){
-      const res=await api("control",{kind:"arduino",mode,confirm:true});out.textContent=res.output||t("Reset complete.");
-    }
-  };
-  item.body.replaceChildren(block("",card("Arduino Dock 2",block("stack",
-    tag(info.dock?t("UART1 available"):t("UART1 unavailable"),info.dock),
-    el("p","",t("A signature read uses the Dock ISP pins and resets the microcontroller. The expected chip signature is 0x1e950f.")),
-    block("bar",btn(t("Read signature"),()=>run("signature")),btn(t("Reset Dock"),()=>run("reset"))),out)),
-    card(t("Serial monitor"),block("stack",el("p","",t("Open Terminal and select the sketch baud rate. Press Ctrl+A, then Ctrl+X to exit picocom.")),el("code","","omega arduino serial 115200"),btn(t("Open Terminal"),()=>openApp("terminal"))))));
-}
+const gpio=item=>loadDock(item,"gpio");
+const pwm=item=>loadDock(item,"pwm");
+const dock=item=>loadDock(item,"dock");
 async function settings(item){
   const s=await api("status");updateStatus(s);
   const zone=el("select");

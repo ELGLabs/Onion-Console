@@ -31,6 +31,12 @@ The HTTP entry point redirects to HTTPS.
   Check your circuit before driving pins. The Dock reset and signature
   commands interrupt the current sketch. The web controls do not flash it.
 
+### Match the connector
+
+Open **GPIO Tool**, choose the name printed on the board and select **Use this Dock**. The default is **Arduino Dock 2**. Selection saves the carrier profile. It does not probe the hardware. Tap a contact to inspect it. Check the group and every connected device before switching shared pins. The active profile travels with each request so an old tab cannot silently operate a different Dock.
+
+**PWM Control** shows the channels currently routed to pins. **Arduino Dock** distinguishes the ATmega headers from the Omega connector. Direct D and A pin commands require the optional [OmegaDockGPIO sketch](https://github.com/ELGLabs/OmegaPI/tree/main/examples/OmegaDockGPIO). The app listens for its ready message before sending a command.
+
 On Android, stay connected to the Omega even if the phone reports no
 Internet. Open the address above in Chrome. If the connection drops,
 use **Retry connection**. The console retries reads automatically.
@@ -43,6 +49,8 @@ The build requires Python 3.11 and Node with npm. The board runs Python
 without Node. OmegaPI integrates `dist/` with `python3-tornado`,
 `python3-ptyprocess`, `python3-pampy`, `python3-six` and OpenSSL.
 See [OmegaPI](https://github.com/ELGLabs/OmegaPI) for the full image.
+
+The image builder supplies the matching dual-licensed `src/omega_docks.py` from OmegaPI to the web source archive and Python site directory. For a standalone pinout test, add that source directory to `PYTHONPATH` when running `tests/browser.py`. Without that module only the original limited pin set is available.
 
 The **Source** link gives the corresponding console sources, build scripts,
 Onion manifests, dependency lock and license. The original app

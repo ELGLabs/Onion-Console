@@ -88,6 +88,9 @@ class WiFiTests(unittest.IsolatedAsyncioTestCase):
 
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
+        legacy = patch.object(device, "omega_docks", None)
+        legacy.start()
+        self.addCleanup(legacy.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name) / "work"

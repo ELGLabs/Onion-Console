@@ -82,6 +82,8 @@ def build():
         "locale.js",
         "peripherals.js",
         "editor.js",
+        "docks.js",
+        "docks.css",
     ):
         src = ROOT / "ui" / name
         sources["omegapi/ui/" + name] = src
@@ -130,6 +132,9 @@ def build():
     )
     (public / "xterm.css").write_text(style)
     shutil.copyfile(ROOT.parent / "LICENSE", public / "LICENSE.txt")
+    module=ROOT/"omega_docks.py"
+    if module.is_file():
+        sources["omegapi/omega_docks.py"]=module
     pack(public / "source.tar.gz", sources)
     # Precompress static text on the build host. The board never runs gzip.
     for p in sorted(public.iterdir()):

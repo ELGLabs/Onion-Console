@@ -2,8 +2,9 @@
 "use strict";
 // Loaded only when opening an expansion. No probes on launch.
 Object.assign(vi, {
+"Select UART mode in PWM Control, then refresh.":"Chọn chế độ UART trong phần điều khiển PWM, sau đó làm mới.",
 "GPIO bus":"Bus GPIO","Attach bus":"Gắn bus","Release bus":"Nhả bus","Data pin":"Chân dữ liệu",
-"Select a free pin wired to a powered sensor with a pull-up to 3.3 V. GPIO19 is reserved for the Arduino Dock.":"Chọn chân trống đã nối với cảm biến có nguồn và điện trở kéo lên 3,3 V. GPIO19 dành cho Arduino Dock.",
+"Select a free pin wired to a powered sensor with a pull-up to 3.3 V. Check the Dock pinout first.":"Chọn chân trống đã nối với cảm biến có nguồn và điện trở kéo lên 3,3 V. Kiểm tra sơ đồ chân của Dock trước.",
 "Allow a few seconds for discovery, then refresh devices.":"Chờ vài giây để phát hiện cảm biến, sau đó cập nhật thiết bị.",
 "Disconnect this 1-Wire bus?":"Ngắt bus 1-Wire này?","This releases GPIO{0} and stops sampling its sensors.":"Thao tác này nhả GPIO{0} và ngừng lấy mẫu từ các cảm biến trên chân này.",
 "No general GPIOs are available.":"Không còn chân GPIO đa dụng trống.",
@@ -69,7 +70,7 @@ async function peripheral(item,kind){
   const warning="This changes a physical output. Check the load and wiring first.";
   const range=n=>{if(!n.reportValidity())throw Error(t("Check your input."));return n.valueAsNumber;};
   const intro=el("p","",t("Select the expansion attached to bus 0. No signal is sent until you choose an operation."));
-  if(!ports.i2c&&kind!=="temperature"){
+  if(!ports.i2c&&kind!=="temperature"&&kind!=="power"){
     shell.append(card(t("Peripherals"),el("p","",t("I²C bus 0 is unavailable.")),refresh));return;
   }
   if(kind==="qwiic"){
@@ -123,6 +124,13 @@ async function peripheral(item,kind){
       action("Read voltage",read,"","primary"))),results,adcMonitor(item,address));
   }
   if(kind==="power"){
+    if(ports.carrier){
+      await loadDockAssets();
+      if(["power","power-2"].includes(ports.carrier))shell.append(batteryPanel(ports.carrier,request=>api("control",{...request,dock:ports.carrier})));
+      else shell.append(card(t("Connected Dock"),el("p","",t("Switch to a Power Dock in GPIO Tool to use its battery indicator.")),btn(t("Open GPIO Tool"),()=>openApp("gpio"))));
+    }
+    if(ports.carrier==="power")return;
+    if(!ports.i2c){shell.append(card("Power Dock 2",el("p","",t("I²C bus 0 is unavailable."))));return;}
     shell.append(card("Power Dock 2",block("stack",el("p","",t("Voltage only. The Dock indicator pins are left untouched.")),
       action("Read battery",()=>({mode:"read"}),"","primary"))),results);
   }
@@ -152,19 +160,19 @@ async function peripheral(item,kind){
     const names=ports.thermometers;
     const sensors=card(t("1-Wire thermometers"),refresh);
     if(ports.w1){
-      const warning=t("Select a free pin wired to a powered sensor with a pull-up to 3.3 V. GPIO19 is reserved for the Arduino Dock.");
+      const warning=t("Select a free pin wired to a powered sensor with a pull-up to 3.3 V. Check the Dock pinout first.");
       const gpio=card(t("GPIO bus"));
       if(ports.w1==="off"&&ports.w1pins?.length){
         const pin=select(ports.w1pins,14);
         gpio.append(block("stack",el("p","",warning),row(label(t("Data pin"),pin),btn(t("Attach bus"),async()=>{
           if(!await dialog(t("Attach bus")+" · GPIO"+pin.value,warning,t("Confirm")))return;
-          await api("control",{kind:"w1",mode:"attach",pin:Number(pin.value),confirm:true});
+          await api("control",{kind:"w1",dock:ports.carrier,mode:"attach",pin:Number(pin.value),confirm:true});
           await peripheral(item,kind);
         },"primary"))));
       }else if(ports.w1==="off")gpio.append(el("p","",t("No general GPIOs are available.")));
       else gpio.append(block("stack",row(el("strong","","GPIO"+ports.w1),btn(t("Release bus"),async()=>{
         if(!await dialog(t("Disconnect this 1-Wire bus?"),t("This releases GPIO{0} and stops sampling its sensors.",ports.w1),t("Release bus")))return;
-        await api("control",{kind:"w1",mode:"off",confirm:true});
+        await api("control",{kind:"w1",dock:ports.carrier,mode:"off",confirm:true});
         await peripheral(item,kind);
       })),el("small","",t("Allow a few seconds for discovery, then refresh devices."))));
       shell.append(gpio);
@@ -277,12 +285,17 @@ function serialView(item,kind,ports,refresh){
   }
   const form=block("stack",el("p","",gps?t("GPS data stays on your local network."):t("Only read a port that is free. A sample consumes data that another reader may need.")));
   const baud=select([1200,2400,4800,9600,19200,38400,57600,115200,230400],9600);
-  const port=select(["UART1 · Arduino Dock","UART2"],"UART1 · Arduino Dock");
+  const uart1=ports.carrier==="arduino-2"?"UART1 · Arduino Dock":"UART1";
+  const available=[...(ports.dock?[uart1]:[]),...(ports.uart2===false?[]:["UART2"])];
+  if(!gps&&!available.length){
+    item.body.replaceChildren(card(t("Serial monitor"),el("p","",t("Select UART mode in PWM Control, then refresh.")),refresh));return;
+  }
+  const port=select(available,available[0]);
   if(!gps)form.append(label(t("Serial port"),port));
   form.append(label(t("Baud rate"),baud));
   const data=block("stack");
   const read=btn(gps?t("Read fix"):t("Read sample"),async()=>{
-    const params={port:gps?"gps":port.selectedIndex?"uart2":"dock",baud:Number(baud.value),confirm:true};
+    const params={port:gps?"gps":port.value==="UART2"?"uart2":"dock",baud:Number(baud.value),confirm:true};
     data.replaceChildren(el("p","",t("Loading…")));
     try{
       const sample=await api("serial",params);

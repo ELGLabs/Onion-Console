@@ -11,6 +11,13 @@ import subprocess
 import time
 from pathlib import Path
 
+try:
+    import omega_docks
+except ModuleNotFoundError as error:
+    if error.name != "omega_docks":
+        raise
+    omega_docks = None  # Standalone builds retain the original limited controls.
+
 OMEGA = "/usr/local/sbin/omega"
 RUN = Path("/run/omegapi")
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
@@ -64,6 +71,20 @@ def ethernet_status():
 
 
 def system():
+    board = dock_state()
+    requirements = {
+        "UART1": ("uart1", "uart"),
+        "UART2": ("uart2", "uart"),
+        "I²C": ("i2c", "i2c"),
+        "SPI CS1": ("spi_cs1", "spi_cs1"),
+    }
+
+    def enabled(key):
+        if board is None or key not in requirements:
+            return True
+        name, mode = requirements[key]
+        return board["mux"][name] == mode
+
     total, _, free = shutil.disk_usage("/")
     memory = {
         m[1]: int(m[2]) * 1024
@@ -99,9 +120,9 @@ def system():
         zone=read("/etc/timezone"),
         version=read(Path(__file__).parent / "VERSION"),
         devices={
-            k: Path(p).exists()
+            k: Path(p).exists() and enabled(k)
             for k, p in {
-                "Arduino Dock UART": "/dev/ttyS1",
+                "UART1": "/dev/ttyS1",
                 "UART2": "/dev/ttyS2",
                 "I²C": "/dev/i2c-0",
                 "SPI CS1": "/dev/spidev0.1",
@@ -158,16 +179,57 @@ def number(value, options):
     return str(value)
 
 
+def dock_state():
+    if omega_docks is None:
+        return None
+    return omega_docks.snapshot()
+
+
 def hardware_command(form):
+    board = dock_state()
+    kind = form.get("kind")
+    if board is None or kind == "led":
+        return checked_action(form, board)
+    if form.get("dock") != board["id"]:
+        raise ValueError("Dock selection changed. Refresh and retry.")
+    return ["--expect-dock", board["id"], *checked_action(form, board)]
+
+
+def checked_action(form, board):
+    if board:
+        mux = board["options"]
+        pwm = board["channels"]
+        pins = [pin for pin in board["pins"] if str(pin) != read(W1_CONTROL)]
+        outputs = [pin for pin in board["outputs"] if pin in pins]
+        wire = board["w1pins"]
+    else:
+        mux, pwm, pins = MUX, PWM, available_pins(pin_modes())
+        outputs = [pin for pin in PINS if pin in pins]
+        wire = PINS
     kind = form.get("kind")
     mode = form.get("mode")
+    if board and kind == "dock" and form.get("confirm") is True:
+        if (
+            mode == "set"
+            and isinstance(form.get("name"), str)
+            and form["name"] in board["names"]
+        ):
+            return ["dock", "set", form["name"], "--confirm"]
+        if mode == "rgb" and board["id"] == "expansion":
+            color = form.get("color")
+            if isinstance(color, str) and re.fullmatch(
+                r"#[0-9a-fA-F]{6}|release", color
+            ):
+                return ["dock", "rgb", color]
+        if mode == "battery" and board["id"] in ("power", "power-2"):
+            return ["dock", "battery", "-2" if board["id"] == "power-2" else "-l"]
     if kind == "w1" and form.get("confirm") is True:
         if mode == "off":
             return ["w1", "off"]
         if mode == "attach":
-            return ["w1", "attach", number(form.get("pin"), PINS)]
+            return ["w1", "attach", number(form.get("pin"), wire)]
     if kind == "soft-pwm" and form.get("confirm") is True:
-        pin = number(form.get("pin"), [p for p in PINS if str(p) != read(W1_CONTROL)])
+        pin = number(form.get("pin"), outputs)
         if mode == "set":
             hz = number(form.get("hz"), range(1, 1001))
             duty = number(form.get("percent"), range(101))
@@ -179,7 +241,9 @@ def hardware_command(form):
         if mode == "off":
             return ["gpio", "release", pin]
     if kind == "gpio" and mode in ("get", "input", "direction", "release", "set"):
-        pin = number(form.get("pin"), available_pins(pin_modes()))
+        if board and mode == "set" and form.get("confirm") is not True:
+            raise ValueError("Confirm the output change first.")
+        pin = number(form.get("pin"), outputs if board and mode == "set" else pins)
         return ["gpio", mode, pin] + (
             [number(form.get("value"), (0, 1))] if mode == "set" else []
         )
@@ -205,13 +269,16 @@ def hardware_command(form):
         return ["led", mode]
     if (
         kind == "mux"
-        and mode in MUX
-        and form.get("function") in MUX[mode]
+        and isinstance(mode, str)
+        and mode in mux
+        and form.get("function") in mux[mode]
         and form.get("confirm") is True
     ):
         return ["mux", "set", mode, form["function"]]
     if kind == "pwm" and mode in ("set", "off"):
-        ch = number(form.get("channel"), PWM)
+        if board and mode == "set" and form.get("confirm") is not True:
+            raise ValueError("Confirm the output change first.")
+        ch = number(form.get("channel"), pwm)
         duty = (
             []
             if mode == "off"
@@ -222,7 +289,30 @@ def hardware_command(form):
         )
         return ["pwm", mode, *duty, "--channel", ch]
     if (
+        board
+        and board["id"] == "arduino-2"
+        and kind == "avr"
+        and form.get("confirm") is True
+        and board["mux"]["uart1"] == "uart"
+    ):
+        pad = form.get("pin")
+        if not isinstance(pad, str) or not re.fullmatch(
+            r"D(?:[2-9]|1[0-3])|A[0-3]", pad
+        ):
+            raise ValueError("Select D2–D13 or A0–A3.")
+        if (
+            mode in ("read", "input", "pullup")
+            or mode == "analog"
+            and pad.startswith("A")
+        ):
+            return ["arduino", "gpio", mode, pad]
+        if mode == "write":
+            return ["arduino", "gpio", mode, pad, number(form.get("value"), (0, 1))]
+        if mode == "pwm" and pad in ("D3", "D5", "D6", "D9", "D10", "D11"):
+            return ["arduino", "gpio", mode, pad, number(form.get("value"), range(256))]
+    if (
         kind == "arduino"
+        and (board is None or board["id"] == "arduino-2")
         and mode in ("signature", "reset")
         and form.get("confirm") is True
     ):
@@ -248,15 +338,23 @@ def available_pins(modes):
 
 
 def hardware():
-    mux = pin_modes()
-    pins = available_pins(mux)
+    board = dock_state()
+    mux = board["mux"] if board else pin_modes()
+    excluded = read(W1_CONTROL)
+    pins = (
+        [p for p in board["pins"] if str(p) != excluded]
+        if board
+        else available_pins(mux)
+    )
+    outputs = [p for p in (board["outputs"] if board else PINS) if p in pins]
     return dict(
+        carrier=board,
         pins=pins,
-        softPins=[pin for pin in PINS if pin in pins],
-        pulsing=[pin for pin in PINS if (RUN / f"soft-pwm-{pin}").exists()],
+        softPins=outputs,
+        pulsing=[pin for pin in outputs if (RUN / f"soft-pwm-{pin}").exists()],
         mux=mux,
         led=read("/sys/class/leds/amber:system/brightness"),
-        dock=Path("/dev/ttyS1").exists(),
+        dock=Path("/dev/ttyS1").exists() and (not board or mux["uart1"] == "uart"),
         modes={
             str(pin): read(f"/sys/class/gpio/gpio{pin}/direction", "unclaimed")
             for pin in pins
@@ -363,15 +461,25 @@ class NetworkRequests:
 # Hardware operations are explicit. Opening the launcher only inspects device
 # nodes. It never probes the bus or toggles an output.
 def ports():
+    board = dock_state()
     return {
+        "carrier": board["id"] if board else None,
+        "uart2": Path("/dev/ttyS2").exists()
+        and (not board or board["mux"]["uart2"] == "uart"),
         "w1": read(W1_CONTROL),
-        "w1pins": [p for p in PINS if not Path(f"/sys/class/gpio/gpio{p}").exists()],
+        "w1pins": [
+            p
+            for p in (board["w1pins"] if board else PINS)
+            if not Path(f"/sys/class/gpio/gpio{p}").exists()
+        ],
         "persistent": "Debian ext4 persistent root" in read("/run/omega-origin"),
-        "i2c": Path("/dev/i2c-0").exists(),
+        "i2c": Path("/dev/i2c-0").exists()
+        and (not board or board["mux"]["i2c"] == "i2c"),
         "camera": Path("/dev/video0").exists()
         and Path("/usr/local/sbin/omega-camera").exists(),
         "gps": Path("/dev/ttyACM0").exists(),
-        "dock": Path("/dev/ttyS1").exists(),
+        "dock": Path("/dev/ttyS1").exists()
+        and (not board or board["mux"]["uart1"] == "uart"),
         "thermometers": sorted(
             p.name
             for p in Path("/sys/bus/w1/devices").glob("28-*")

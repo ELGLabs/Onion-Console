@@ -60,7 +60,7 @@ async def main():
             hostname="omegapi",
             kernel="7.4.0-omegapi",
             debian="12.15",
-            version="0.5.0",
+            version="0.6.0",
             persistent=True,
             arch="mipsel",
             root=["/dev/mmcblk0p2", "/", "ext4"],
@@ -124,14 +124,43 @@ async def main():
             return {"results": samples if data["action"] in ("list", "scan") else []}
 
         wire_pin = "off"
+        carrier = "arduino-2"
+        switches = []
+        if device.omega_docks:
+            tables = device.omega_docks
+            platform = Path(folder) / "platform"
+            wire = Path(folder) / "w1"
+            wire.write_text(wire_pin)
+            device.W1_CONTROL = str(wire)
+            for key, (_, modes) in tables.GROUPS.items():
+                mode = tables.file_for(key, platform)
+                mode.parent.mkdir(parents=True)
+                mode.write_text(modes[0])
+                mode.with_name("modes").write_text(" ".join(modes))
+            device.dock_state = lambda: tables.snapshot(carrier, platform, wire)
 
         async def fake_execute(*args, **kw):
-            nonlocal wire_pin
+            nonlocal wire_pin, carrier
+            if args[0] == "--expect-dock":
+                assert args[1] == carrier
+                args = args[2:]
+                switches.append(args)
+                if args[:2] == ("dock", "set"):
+                    carrier = args[2]
+                elif args[:2] == ("arduino", "gpio"):
+                    return "517" if args[2] == "analog" else "1"
+                elif args[:2] == ("mux", "set"):
+                    tables.file_for(args[2], platform).write_text(args[3])
             if args[0] == "w1":
                 wire_pin = args[2] if args[1] == "attach" else "off"
+                if device.omega_docks:
+                    wire.write_text(wire_pin)
                 return wire_pin
             return "1" if args[0] == "gpio" else "Updated"
 
+        if device.omega_docks:
+            hardware = device.hardware
+            device.hardware = lambda: {**hardware(), "dock": True}
         device.network = network
         device.execute = fake_execute
         read = device.read
@@ -141,6 +170,7 @@ async def main():
             else read(path, default)
         )
         device.ports = lambda: dict(
+            carrier=carrier if device.omega_docks else None,
             w1=wire_pin,
             w1pins=[0, 1, 2, 3, 14, 35, 36, 37],
             i2c=True,
@@ -177,10 +207,10 @@ async def main():
                 return {"zones": ["Asia/Ho_Chi_Minh", "Etc/UTC"]}
             if data["mode"] == "release":
                 return {
-                    "available": "0.5.0",
-                    "installed": "0.5.0",
+                    "available": "0.6.0",
+                    "installed": "0.6.0",
                     "update": False,
-                    "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0",
+                    "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0",
                 }
             raise ValueError("Unexpected settings change")
 
@@ -395,6 +425,8 @@ async def main():
                             "codemirror",
                             "peripherals.js",
                             "editor.js",
+                            "docks.js",
+                            "docks.css",
                         )
                     )
                     for url, _ in resources
@@ -467,6 +499,24 @@ async def main():
                         await page.get_by_text("Weak signal.", exact=False).wait_for()
                         await button("Scan networks")
                         await page.get_by_text("-55 dBm", exact=False).first.wait_for()
+                    if app == "dock" and device.omega_docks:
+                        await page.locator(".avr-controls select").select_option("A2")
+                        await button("ADC read")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Confirm", exact=True)
+                            .click()
+                        )
+                        await page.get_by_text("A2 · 517 / 1023", exact=True).wait_for()
+                        assert switches[-1] == ("arduino", "gpio", "analog", "A2")
+                        await page.locator(".avr-controls select").select_option("D3")
+                        await button("Apply PWM")
+                        await (
+                            page.locator("dialog")
+                            .get_by_text("Cancel", exact=True)
+                            .click()
+                        )
+                        assert switches[-1] == ("arduino", "gpio", "analog", "A2")
                     if app == "pwm":
                         await button("Start pulses")
                         await (
@@ -483,6 +533,27 @@ async def main():
                         await page.get_by_text("GPIO14 updated.", exact=True).wait_for()
                     if app == "gpio":
                         await page.get_by_text("GPIO14", exact=True).wait_for()
+                        if device.omega_docks:
+                            assert not switches
+                            pads = page.locator(".contact")
+                            assert await pads.count() == 30
+                            assert await pads.nth(9).get_attribute("data-pad") == "GND"
+                            await pads.nth(9).click()
+                            assert not await page.locator(
+                                ".pin-inspector .line-control"
+                            ).count()
+                            await pads.nth(27).click()
+                            assert not switches
+                            await page.locator(".pads").evaluate(
+                                "node=>node.scrollIntoView({block:'start'})"
+                            )
+                            await shot("dock-android")
+                            await page.set_viewport_size({"width": 1280, "height": 780})
+                            await page.locator(".dock-content").evaluate(
+                                "node=>node.scrollIntoView({block:'start'})"
+                            )
+                            await shot("dock-desktop")
+                            await page.set_viewport_size({"width": 393, "height": 851})
                         await button("Blink once")
                         await page.get_by_text(
                             "Message complete.", exact=True
@@ -497,6 +568,103 @@ async def main():
                             .filter(has_text="High")
                             .first.wait_for()
                         )
+                        if device.omega_docks:
+
+                            async def switch_dock(value):
+                                target = page.locator(
+                                    ".dock-content .dock-select select"
+                                ).first
+                                await target.select_option(value)
+                                await button("Use this Dock")
+                                await (
+                                    page.locator("dialog")
+                                    .get_by_text("Use this Dock", exact=True)
+                                    .click()
+                                )
+                                await page.locator(
+                                    f".dock-content[data-profile='{value}'] .dock-select button.primary:disabled"
+                                ).wait_for()
+                                assert carrier == value
+                                assert await target.input_value() == value
+
+                            await switch_dock("power")
+                            assert await pads.nth(8).get_attribute("data-pad") == "GND"
+                            await button("Show battery level")
+                            await (
+                                page.locator("dialog")
+                                .get_by_text("Cancel", exact=True)
+                                .click()
+                            )
+                            assert switches[-1][0:2] == ("dock", "set")
+                            await switch_dock("power-2")
+                            assert await pads.nth(9).get_attribute("data-pad") == "19"
+                            await button("Show battery level")
+                            await (
+                                page.locator("dialog")
+                                .get_by_text("Confirm", exact=True)
+                                .click()
+                            )
+                            await page.get_by_text(
+                                "Indicator activated.", exact=True
+                            ).wait_for()
+                            assert switches[-1] == ("dock", "battery", "-2")
+                            await switch_dock("expansion")
+                            await button("Set color")
+                            await (
+                                page.locator("dialog")
+                                .get_by_text("Confirm", exact=True)
+                                .click()
+                            )
+                            await page.wait_for_timeout(150)
+                            assert switches[-1] == ("dock", "rgb", "#c83f6c"), switches
+                            await pads.nth(10).click()
+                            target = page.locator(".pin-inspector select").last
+                            await target.select_option("gpio")
+                            await (
+                                page.locator(".pin-inspector")
+                                .get_by_text("Switch", exact=True)
+                                .click()
+                            )
+                            await (
+                                page.locator("dialog")
+                                .get_by_text("Switch pins", exact=True)
+                                .click()
+                            )
+                            await page.locator(".contact.free[data-pad='4']").wait_for()
+                            assert switches[-1] == ("mux", "set", "i2c", "gpio")
+                            await pads.nth(10).click()
+                            await target.select_option("i2c")
+                            await (
+                                page.locator(".pin-inspector")
+                                .get_by_text("Switch", exact=True)
+                                .click()
+                            )
+                            await (
+                                page.locator("dialog")
+                                .get_by_text("Switch pins", exact=True)
+                                .click()
+                            )
+                            await page.locator(
+                                ".contact.shared[data-pad='4']"
+                            ).wait_for()
+                            await page.set_viewport_size({"width": 320, "height": 640})
+                            for profile, count in [
+                                ("breadboard", 32),
+                                ("omega2s", 63),
+                                ("omega2", 32),
+                                ("mini", 0),
+                                ("arduino", 0),
+                                ("arduino-2", 30),
+                            ]:
+                                await switch_dock(profile)
+                                assert await pads.count() == count
+                                assert await page.locator(".dock-content").evaluate(
+                                    "e=>e.scrollWidth<=e.clientWidth+1"
+                                )
+                            await page.set_viewport_size({"width": 393, "height": 851})
+                            print(
+                                "Dock profiles, contacts, RGB, power and I2C switching passed"
+                            )
                     if app == "editor":
                         await button("New file")
                         await page.locator("dialog input").fill("hello.txt")
