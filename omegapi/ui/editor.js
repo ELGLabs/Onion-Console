@@ -131,6 +131,7 @@ async function fileManager(item){
     const data=create?{text:""}:await api("read",{path});
     if(ticket!==requestNumber||!item.body.isConnected)return;
     const text=el("textarea");text.value=data.text;text.spellcheck=false;
+    text.autocapitalize="off";text.setAttribute("autocorrect","off");
     text.setAttribute("aria-label",t("File contents"));
     const doc={path,text,saved:data.text,revision:data.revision};
     doc.tab=btn(path,()=>{focus(doc);render();});
@@ -144,6 +145,8 @@ async function fileManager(item){
         const info=await syntax(doc.path);
         if(docs.get(doc.path)!==doc||doc.cm||!doc.pane.isConnected)return;
         doc.cm=CodeMirror.fromTextArea(text,{
+          // Android can drop edits on consecutive newlines in contenteditable.
+          inputStyle:/Android/i.test(navigator.userAgent)?"textarea":CodeMirror.defaults.inputStyle,
           mode:info?.mime||"text/plain",lineNumbers:true,tabSize:4,indentUnit:4,
           lineWrapping:true,screenReaderLabel:t("File contents"),
           extraKeys:{"Ctrl-S":()=>save.click(),"Cmd-S":()=>save.click()}

@@ -69,4 +69,10 @@ python -m playwright install chromium
 python tests/browser.py
 ```
 
-The test uses a temporary loopback HTTPS server, a simulated board, throwaway files and an echo terminal. It exercises both languages, 320–1440 px layouts, network failures, file saves, the app manager and peripheral controls. Set `CHROMIUM` to an installed Chrome executable or `OMEGA_SCREENSHOTS` to an output directory. It never needs a board password.
+The test uses a temporary loopback HTTPS server, a simulated board, throwaway files and an echo terminal. It exercises all 20 apps in Vietnamese, an English desktop and touch layout, network failures, file saves, the app manager and peripheral controls. It checks the 128 KiB initial resource budget, launcher overlap at 320–1440 px, terminal input bytes for Android keyboards and a landscape viewport as short as 64 px. Set `CHROMIUM` to an installed Chrome executable or `OMEGA_SCREENSHOTS` to an output directory. The test never needs a board password.
+
+Also test on an Android device or emulator. Chrome device emulation alone cannot reproduce every keyboard and compositor issue.
+
+1. Choose **VI**, focus the password, sign in and scroll the app list in both orientations. Each label should appear only under its own icon.
+2. In **Terminal**, type a short line, delete two characters and press Enter. With the keyboard visible in landscape, the prompt should still fit. Hide the keyboard to restore the controls.
+3. In **Files & Editor**, create a Python file and enter several lines quickly. Save it, close the file and reopen it. Check the lines and syntax colours.

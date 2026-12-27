@@ -87,14 +87,14 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 #dock button:hover{background:#ffffff18}
 #dock button[aria-current=true]{background:#ffffff2b;color:#fff;border-color:#ffffff70}
 #dock svg{width:25px;height:25px}
-#views{flex:1;min-width:0;min-height:0;overflow:hidden}
+#views{flex:1;min-width:0;min-height:0;overflow:hidden;overflow:clip}
 .view{height:100%;min-width:0;display:flex;flex-direction:column;animation:arrive .18s ease-out}
-#launcher{position:relative;isolation:isolate;overflow:auto;padding:0 var(--pad);background:linear-gradient(180deg,#41309b 0 360px,#31236d);color:#fff}
+#launcher{position:relative;display:block;isolation:isolate;overflow:auto;padding:0 var(--pad);background:linear-gradient(180deg,#41309b 0 360px,#31236d);color:#fff;animation:none}
 #launcher:before{background:linear-gradient(0deg,#41309b 0%,transparent 50%),linear-gradient(90deg,#2d1e70b0,transparent 73%),url(sunset.webp) 70% 48%/cover;height:clamp(230px,22vw,330px);background-size:100% 100%,100% 100%,auto 100%;background-position:top,top,right top;background-repeat:no-repeat;left:auto;width:min(100%,clamp(575px,55vw,825px));mask-image:linear-gradient(90deg,transparent 0%,#000 27%)}
 .home-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;padding-block:42px 33px;width:66%;flex-wrap:wrap;min-height:clamp(226px,21vw,318px)}
 .home-heading h1{font:800 2.6rem/1.15 Baloo,Manrope,sans-serif;letter-spacing:-.025em}
 #system{font-size:.938rem;margin-top:6px;color:#fff4fc}
-#apps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 12px;align-content:start;max-width:1150px;width:100%;margin-inline:auto;flex:1;padding-block:12px 36px}
+#apps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:max-content;gap:18px 12px;align-content:start;max-width:1150px;width:100%;margin-inline:auto;padding-block:12px 36px}
 #apps button{background:none;border:0;display:flex;flex-direction:column;justify-content:flex-start;color:white;text-align:center;padding:12px 5px;font-weight:700;font-size:.9375rem;line-height:1.35;gap:11px;min-height:128px;overflow-wrap:break-word}
 #apps button:hover{background:#ffffff14;transform:translateY(-2px)}
 #apps .glyph{display:grid;place-items:center;width:70px;height:70px;border-radius:21px;background:linear-gradient(150deg,var(--a),var(--b));box-shadow:inset 0 1px 2px #ffffff60,0 6px 16px #00000026;transition:transform .16s}
@@ -245,6 +245,10 @@ dialog label.bar{min-height:44px;justify-content:flex-start}
   #login h1{font-size:2.18rem}
 }
 @media(max-height:560px){
+  #welcome:focus-within .login{padding-block:8px 12px;align-items:start}
+  #welcome:focus-within .wallpaper{opacity:.2}
+  #welcome:focus-within #login{gap:8px}
+  #welcome:focus-within #login h1{font-size:1.7rem}
   .termHint{display:none}
   .termbar{flex-wrap:nowrap;overflow-x:auto}
   .termbar>*{white-space:nowrap;flex:none}
@@ -276,3 +280,40 @@ dialog label.bar{min-height:44px;justify-content:flex-start}
 .install-list .row{padding:6px 0}
 .home-heading #setup{background:var(--rose);color:var(--ink)}
 @media(max-width:720px){.home-heading .bar{gap:5px}.home-heading .bar button{padding:6px 10px}}
+/* Keep touch launchers from reusing stale Android compositor tiles between rows. */
+@media(pointer:coarse){
+  #apps button,#apps button:hover,#dock button{transform:translateZ(0)}
+}
+@media(max-height:440px) and (orientation:landscape){
+  .home-heading{min-height:135px;padding-block:12px;gap:8px}
+  .home-heading h1{font-size:1.7rem}
+  #launcher:before{height:145px;background-position:right center;background-size:100% 100%,100% 100%,auto 100%;width:min(100%,362px);mask-image:linear-gradient(90deg,transparent,#000 32%)}
+  #apps{padding-top:0;gap:6px}
+  #apps button{min-height:96px;padding-block:8px;gap:6px}
+  #apps .glyph{width:48px;height:48px;border-radius:14px}
+  #desktop .top{padding:4px 12px;min-height:52px}
+  .shell{flex-direction:row}
+  #dock{flex-direction:column;min-height:0;width:60px;height:auto;gap:6px;padding:6px 4px;overflow-y:auto;overflow-x:hidden}
+  #dock button{width:48px;height:48px}
+  .termbar{padding:2px 6px}
+  .console{padding:4px}
+  .title{padding-block:3px}
+}
+@media(max-height:260px){
+  /* The keyboard can leave just 110 CSS pixels for the whole app. */
+  #desktop:has(.panel:not([hidden])) .top,
+  .terminal:focus-within .title{display:none}
+  .termbar{flex:none}
+  .console{padding:2px}
+  .title{padding-block:0}
+  .content{padding:6px}
+  #welcome:focus-within .top,#welcome:focus-within h1{display:none}
+  #login input{scroll-margin:4px}
+}
+@media(max-height:110px){
+  /* Chrome's address bar can occupy another row above the soft keyboard. */
+  .terminal:focus-within .termbar,.panel:focus-within .title{display:none}
+  .console{padding:0 2px}
+  #dock{padding-block:0}
+  #welcome:focus-within .login{padding-block:2px}
+}

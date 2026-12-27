@@ -362,6 +362,24 @@ async function terminal(item){
   const term=new Terminal({cursorBlink:false,scrollback:600,fontSize:matchMedia("(max-width:600px)").matches?13:15,
      fontFamily:"ui-monospace, Menlo, Consolas, monospace",theme:{background:"#160f2c",foreground:"#f6f1ff",cursor:"#ffbcdc"}});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);
+  // Android sends a 229 keydown before each plain insert. xterm's delayed
+  // textarea diffs can see several inserts at once and replay their suffixes.
+  // Consume the actual edit once. Keep IME composition and paste in xterm.
+  if(/Android/i.test(navigator.userAgent)){
+    let editing=false;
+    term.attachCustomKeyEventHandler(event=>{
+      editing=event.type==="keydown"&&event.keyCode===229;
+      return !editing;
+    });
+    term.element.addEventListener("input",event=>{
+      if(!editing||event.isComposing)return;
+      editing=false;
+      if(event.inputType==="insertText"&&event.data)term.input(event.data);
+      else if(event.inputType==="deleteContentBackward")term.input("\x7f");
+      else return;
+      event.stopPropagation();
+    },true);
+  }
   let socket;
   const encoder=new TextEncoder();
   const send=s=>{if(socket?.readyState===1)socket.send(encoder.encode(s));};

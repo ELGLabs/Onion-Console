@@ -243,6 +243,93 @@ async def main():
                     await button("Sign in")
                     await page.locator("#launcher").wait_for(state="visible")
 
+                async def check_launcher():
+                    await page.evaluate("document.fonts.ready")
+                    errors = await page.locator("#launcher").evaluate(
+                        """launcher => {
+                          const items = [...launcher.querySelectorAll('.home-heading,#apps button,footer')];
+                          const boxes = items.map(item => item.getBoundingClientRect());
+                          return items.filter((item,i) => {
+                            const a=boxes[i];
+                            if(!a.width || !a.height || item.scrollWidth > item.clientWidth + 2)return true;
+                            return boxes.slice(0,i).some(b=>a.left<b.right-1 && b.left<a.right-1 &&
+                              a.top<b.bottom-1 && b.top<a.bottom-1);
+                          }).map(item => item.dataset.app || item.tagName);
+                        }"""
+                    )
+                    assert not errors, (page.viewport_size, errors)
+
+                async def check_android_input():
+                    # Replay Android soft keyboard events on the dummy cat PTY.
+                    # Check outgoing bytes, since cat and the line discipline both echo.
+                    sent = []
+                    page.on(
+                        "websocket",
+                        lambda ws: ws.on(
+                            "framesent",
+                            lambda data: (
+                                sent.append(data) if isinstance(data, bytes) else None
+                            ),
+                        ),
+                    )
+                    await page.locator('#apps [data-app="terminal"]').click()
+                    await page.get_by_text("Connected", exact=True).wait_for()
+                    await page.locator(".xterm-helper-textarea").evaluate(
+                        """input => {
+                            for(const data of 'OmegaPI 20'){
+                              const key={key:'Unidentified',keyCode:229,bubbles:true};
+                              input.dispatchEvent(new KeyboardEvent('keydown',key));
+                              input.value+=data;
+                              input.dispatchEvent(new InputEvent('input',{
+                                inputType:'insertText',data,bubbles:true,composed:true
+                              }));
+                              input.dispatchEvent(new KeyboardEvent('keyup',key));
+                            }
+                        }"""
+                    )
+                    await page.wait_for_timeout(110)
+                    await page.keyboard.press("Backspace")
+                    await page.keyboard.press("Enter")
+                    await page.wait_for_timeout(180)
+                    assert b"".join(sent) == b"OmegaPI 20\x7f\r", sent
+                    sent.clear()
+                    await page.locator(".xterm-helper-textarea").evaluate(
+                        """input => {
+                            const key={key:'Unidentified',keyCode:229,bubbles:true};
+                            input.dispatchEvent(new KeyboardEvent('keydown',key));
+                            input.dispatchEvent(new CompositionEvent("compositionstart"));
+                            const data = 'Điện';
+                            input.dispatchEvent(new CompositionEvent("compositionupdate",{data}));
+                            input.value += data;
+                            input.dispatchEvent(new InputEvent('input',{
+                              inputType:'insertCompositionText',data,isComposing:true,bubbles:true
+                            }));
+                            input.dispatchEvent(new CompositionEvent("compositionend",{data}));
+                            input.dispatchEvent(new KeyboardEvent('keyup',key));
+                        }"""
+                    )
+                    await page.wait_for_timeout(120)
+                    await page.locator(".xterm-helper-textarea").evaluate(
+                        """input => {
+                            const clip=new DataTransfer();
+                            clip.setData('text/plain',' áp 3.3 V');
+                            input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,bubbles:true}));
+                        }"""
+                    )
+                    await page.wait_for_timeout(120)
+                    assert b"".join(sent) == "Điện áp 3.3 V".encode(), sent
+                    for height in (290, 122, 64):
+                        await page.set_viewport_size({"width": 860, "height": height})
+                        await page.wait_for_timeout(140)
+                        box = await page.locator(".terminal .console").bounding_box()
+                        assert (
+                            box
+                            and box["height"] >= 45
+                            and box["y"] + box["height"] <= height + 1
+                        ), (height, box)
+                    await page.set_viewport_size({"width": 393, "height": 851})
+                    await button("Home")
+
                 calls = {}
 
                 async def flaky(route):
@@ -262,7 +349,19 @@ async def main():
                 await page.route("**/api/*", flaky)
                 await page.goto(server.ORIGIN + "/")
                 await shot("login")
+                await page.locator("#login [type=password]").focus()
+                await page.set_viewport_size({"width": 393, "height": 456})
+                await shot("login-keyboard")
+                for selector in ("#login [type=password]", "#login button"):
+                    field = await page.locator(selector).bounding_box()
+                    assert (
+                        field
+                        and field["y"] >= 0
+                        and field["y"] + field["height"] <= 456
+                    ), field
                 await login()
+                await page.set_viewport_size({"width": 393, "height": 851})
+                await check_launcher()
                 await shot("home")
                 await page.evaluate("document.fonts.ready")
                 resources = await page.evaluate(
@@ -283,6 +382,7 @@ async def main():
                 )
                 print("Initial resource bytes", sum(size for _, size in resources))
                 assert sum(size for _, size in resources) < 128 * 1024
+                await check_android_input()
                 await button("Setup")
                 await button("Finish setup")
                 await page.locator("#setup").wait_for(state="hidden")
@@ -390,6 +490,7 @@ async def main():
                         await page.locator("dialog input").fill("config.py")
                         await button("Open editor")
                         await page.locator(".CodeMirror").wait_for()
+                        assert await page.locator(".CodeMirror textarea").count()
                         await page.locator(".CodeMirror").click()
                         await page.keyboard.type("print(42)")
                         await page.locator(".cm-number").first.wait_for()
@@ -599,6 +700,7 @@ async def main():
                     (1024, 768),
                     (820, 1180),
                     (768, 1024),
+                    (844, 340),
                     (390, 844),
                     (320, 700),
                 ]:
@@ -608,6 +710,7 @@ async def main():
                         "node => node.scrollTop === 0"
                     )
                     await shot("home-" + str(width))
+                    await check_launcher()
                     for name in (
                         "Wi-Fi",
                         "GPIO Tool",
@@ -654,7 +757,9 @@ async def main():
                 await page.locator("#launcher").wait_for(state="visible")
                 await shot("vi-home")
                 await page.set_viewport_size({"width": 360, "height": 765})
+                await check_launcher()
                 for name in [
+                    "terminal",
                     "wifi",
                     "editor",
                     "gpio",
@@ -685,6 +790,31 @@ async def main():
                         errs.append(("vi", name, over))
                     await page.locator("#home").click()
                 await shot("vi-phone")
+                await page.close()
+                page = await browser.new_page(
+                    ignore_https_errors=True,
+                    viewport={"width": 1440, "height": 900},
+                    locale="en-US",
+                )
+                page.set_default_timeout(8000)
+                page.on("pageerror", lambda e: errs.append(str(e)))
+                await page.goto(server.ORIGIN + "/")
+                await login()
+                await check_launcher()
+                await shot("desktop")
+                await page.locator('#apps [data-app="terminal"]').click()
+                await page.get_by_text("Connected", exact=True).wait_for()
+                await page.keyboard.type("Desktop-42")
+                await page.keyboard.press("Enter")
+                await page.get_by_text("Desktop-42", exact=False).first.wait_for(
+                    state="attached"
+                )
+                await button("Home")
+                await page.locator('#apps [data-app="editor"]').click()
+                await page.locator(".file-name").filter(has_text="config.py").click()
+                await page.locator(".cm-number").first.wait_for()
+                await page.set_viewport_size({"width": 990, "height": 660})
+                await shot("desktop-editor")
                 print("Errors", errs, flush=True)
                 assert not errs
                 print("Chrome desktop, tablet and mobile tests passed")
