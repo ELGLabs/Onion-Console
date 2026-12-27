@@ -190,7 +190,10 @@ async def main():
         )
         device.temperature = lambda name: dict(celsius=23.42)
 
-        async def test_picture():
+        photo_sizes = []
+
+        async def test_picture(resolution=None):
+            photo_sizes.append(resolution)
             return (WEB / "dist/public/sunset.webp").read_bytes()
 
         async def test_serial(params):
@@ -897,10 +900,14 @@ async def main():
                         await body.get_by_text("0 km/h",exact=True).wait_for()
                         await body.get_by_text("274.2°",exact=True).wait_for()
                     if name == "webcam":
+                        sizes = page.get_by_label("Photo resolution", exact=True)
+                        await sizes.select_option("320x240")
                         await button("Take photo")
                         await body.locator("img.preview").wait_for()
+                        assert photo_sizes[-1] == "320x240"
                         await button("Live view")
                         await page.wait_for_timeout(850)
+                        assert await sizes.is_disabled()
                         assert calls.get("camera", 0) >= 3
                         await button("Stop preview")
                         await page.get_by_label("Photos", exact=True).fill("2")
@@ -915,6 +922,8 @@ async def main():
                             "Saved 2 of 2 in", exact=False
                         ).wait_for()
                         assert len(list(workspace.ROOT.glob("timelapse-*/*.jpg"))) == 2
+                        assert photo_sizes[-2:] == ["320x240", "320x240"]
+                        assert await sizes.is_enabled()
                     await shot("peripheral-" + name)
                     await button("Home")
                 print("Simulated expansion commands", len(expansion_calls))

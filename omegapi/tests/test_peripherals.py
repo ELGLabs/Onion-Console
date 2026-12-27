@@ -11,6 +11,19 @@ import device
 
 
 class Expansions(unittest.IsolatedAsyncioTestCase):
+    async def test_camera_options_are_a_fixed_set_of_sizes(self):
+        with patch.object(device.asyncio, "create_subprocess_exec") as launch:
+            for value in ("", 10, [], True, "640x480 --capture", "1920x1080"):
+                with self.assertRaises(ValueError):
+                    await device.camera(value)
+            launch.assert_not_awaited()
+            launch.return_value.returncode = 0
+            launch.return_value.communicate.return_value = (b"\xff\xd8abc\xff\xd9", b"")
+            await device.camera()
+            self.assertEqual(launch.await_args.args, ("/usr/local/sbin/omega-camera",))
+            await device.camera("320x240")
+            self.assertEqual(launch.await_args.args[1:], ("--resolution", "320x240"))
+
     def test_camera_series_writes_only_numbered_workspace_frames(self):
         sample = {"series": "timelapse-1672531200000", "frame": 1}
         self.assertIsNone(device.camera_destination({"confirm": True}))

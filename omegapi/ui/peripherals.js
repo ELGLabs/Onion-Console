@@ -191,6 +191,8 @@ Object.assign(vi,{
 "Connect a USB webcam with MJPEG support, then refresh.":"Cắm webcam USB hỗ trợ MJPEG rồi cập nhật thiết bị.",
 "Take photo":"Chụp ảnh","Live view":"Xem trực tiếp","Stop preview":"Dừng xem","Download photo":"Tải ảnh xuống",
 "USB camera":"Camera USB","The preview stops when you switch apps. Nothing is saved on the board.":"Xem trực tiếp dừng khi chuyển ứng dụng. Ảnh không được lưu trên bo.",
+"Photo resolution":"Độ phân giải ảnh","Board default":"Mặc định của bo",
+"Choose a listed camera resolution.":"Chọn độ phân giải có trong danh sách.",
 "One frame at a time.":"Tải từng khung hình.","Camera timed out.":"Camera phản hồi quá chậm.","Camera is busy.":"Camera đang bận.",
 "Check the camera connection and MJPEG support.":"Kiểm tra kết nối camera và khả năng hỗ trợ MJPEG.",
 "Connect the GPS Expansion to USB.":"Cắm bo GPS vào USB.","Read fix":"Đọc vị trí",
@@ -219,8 +221,11 @@ function cameraView(item,ports,refresh){
   state.setAttribute("role","status");progress.setAttribute("role","status");
   save.download="omega.jpg";save.hidden=true;
   const interval=numeric(2,3600,10), count=numeric(2,120,12);
+  const resolution=select(["Board default","320x240","640x480","800x600","1280x720"],"Board default");
+  resolution.setAttribute("aria-label",t("Photo resolution"));
   function controls(){
     single.disabled=busy||!!active;
+    resolution.disabled=busy||!!active;
     play.disabled=active==="series"||(!active&&busy);
     play.textContent=active==="live"?t("Stop preview"):t("Live view");
     lapse.disabled=active==="live"||(!active&&busy);
@@ -235,6 +240,7 @@ function cameraView(item,ports,refresh){
     if(!url)state.textContent=t("Capture in progress…");
     try{
       const options=series?{series:series.path,frame:series.saved+1}:{};
+      if(resolution.selectedIndex>0)options.resolution=resolution.value;
       const image=await api("camera",{confirm:true,...options},true);
       if(closed)return;
       if(url)URL.revokeObjectURL(url);
@@ -275,7 +281,7 @@ function cameraView(item,ports,refresh){
     block("bar",lapse,btn(t("Open Files & Editor"),()=>openApp("editor"))),progress);
   item.body.replaceChildren(block("",card(t("USB camera"),block("stack",
     el("p","",t("Live images stay in your browser. Time-lapse saves JPEG files in your workspace. Both stop when you leave this app.")),
-    block("bar",single,play,save),state,frame)),card(t("Time-lapse"),ports.persistent?panel:el("p","",t("Time-lapse requires a Persistent card.")))));
+    label(t("Photo resolution"),resolution),block("bar",single,play,save),state,frame)),card(t("Time-lapse"),ports.persistent?panel:el("p","",t("Time-lapse requires a Persistent card.")))));
 }
 
 function serialView(item,kind,ports,refresh){

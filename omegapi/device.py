@@ -626,9 +626,15 @@ def camera_destination(data):
     return f"{series}/{frame:04}.jpg"
 
 
-async def camera():
+async def camera(resolution=None):
+    args = []
+    if resolution is not None:
+        if resolution not in ("320x240", "640x480", "800x600", "1280x720"):
+            raise ValueError("Choose a listed camera resolution.")
+        args = ["--resolution", resolution]
     proc = await asyncio.create_subprocess_exec(
         "/usr/local/sbin/omega-camera",
+        *args,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

@@ -344,7 +344,7 @@ class API(Handler):
                 raise web.HTTPError(409, reason="Camera is busy.")
             destination = device.camera_destination(data)
             async with self.settings["camera"]:
-                image = await device.camera()
+                image = await device.camera(data.get("resolution"))
                 if destination:
                     await asyncio.to_thread(workspace.put, destination, image)
             self.set_header("Content-Type", "image/jpeg")
