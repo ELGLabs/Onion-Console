@@ -2,6 +2,17 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"Reset app list":"Đặt lại danh sách ứng dụng",
+"Reset the app list in Manage apps first.":"Hãy đặt lại danh sách trong Quản lý ứng dụng trước.",
+"Check the desktop settings path from UART.":"Kiểm tra đường dẫn cài đặt giao diện qua UART.",
+"The saved app list cannot be read. Reset it to show all built-in apps. The old list and your files will be kept.":"Không đọc được danh sách ứng dụng đã lưu. Đặt lại để hiện các ứng dụng đi kèm. Danh sách cũ và tệp của bạn sẽ được giữ lại.",
+"The last router connection failed. Check your saved network.":"Lần kết nối gần nhất đến bộ định tuyến đã thất bại. Kiểm tra mạng đã lưu.",
+"Your Debian login is ready. Choose a step to open its settings.":"Bạn đã đăng nhập Debian. Chọn một bước để mở phần cài đặt tương ứng.",
+"Change the access point password. Add a router if you want Internet access.":"Đổi mật khẩu Wi-Fi của Omega. Thêm mạng của bộ định tuyến nếu bạn cần Internet.",
+"Choose your Dock":"Chọn Dock đang dùng","Open setup guide":"Mở hướng dẫn thiết lập",
+"Selected profile: {0}. Check the label on your Dock.":"Đang chọn {0}. Hãy đối chiếu với tên in trên Dock.",
+"Check the label on your Dock before using its pins.":"Kiểm tra tên in trên Dock trước khi dùng các chân GPIO.",
+"Finish hides this guide. You can reopen it in Settings.":"Nhấn Hoàn tất để ẩn hướng dẫn. Bạn có thể mở lại trong Cài đặt.",
 "Enter a valid router BSSID or leave it empty.":"Nhập BSSID hợp lệ của router hoặc để trống.",
 "Choose a specific router radio":"Chọn một điểm phát cụ thể","Router BSSID":"BSSID của router",
 "Leave empty to roam between access points with the same name.":"Để trống để tự chuyển giữa các điểm phát cùng tên.",

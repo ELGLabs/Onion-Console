@@ -45,6 +45,7 @@ const dockStyle=new Promise((resolve,reject)=>{
 });
 async function renderDock(item,app){
   const [data]=await Promise.all([api("hardware"),dockStyle]);
+  if(data.carrier?.names)boardStatus.dockProfile=data.carrier.names[data.carrier.id];
   const refresh=()=>renderDock(item,app);
   const control=async request=>api("control",{...request,dock:data.carrier?.id});
   if(app==="gpio")return showGPIO(item,data,control,refresh);

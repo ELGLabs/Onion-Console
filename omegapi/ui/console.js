@@ -206,7 +206,7 @@ async function openApp(id){
 function hiddenApps(){
   try{return new Set(JSON.parse(localStorage.getItem("hiddenApps")||"[]").filter(id=>catalog.has(id)));}catch{return new Set();}
 }
-let desktop={installed:[],optional:[],setup:true};
+let desktop={installed:[],optional:[],setup:true},boardStatus={};
 function launcher(){
   const grid=$("#apps"),hidden=hiddenApps();grid.replaceChildren();
   const selected=[...catalog].filter(([id])=>desktop.installed.includes(id));
@@ -224,13 +224,31 @@ async function applyDesktop(mode,app){
 }
 function setupGuide(){
   const d=$("#dialog"),title=el("h2","",t("Set up your Omega"));title.id="dialogTitle";
-  const open=btn(t("Set up Wi-Fi"),()=>{d.close();return openApp("wifi");},"primary");
-  const updates=btn(t("Check for updates"),()=>{d.close();return openApp("settings");});
+  const go=id=>()=>{d.close();return openApp(id);};
+  const step=(id,name,help)=>{
+    const button=btn("",go(id),"setup-action");
+    const description=block("setup-copy",el("strong","",t(name)),el("small","",help));
+    button.append(icon(id,true),description);return button;
+  };
+  const network=boardStatus.networkPending?t("Saved changes are waiting. Apply them to restart Wi-Fi and reconnect."):
+    boardStatus.stationFailed?t("The last router connection failed. Check your saved network."):
+    t("Change the access point password. Add a router if you want Internet access.");
+  const dock=boardStatus.dockProfile?t("Selected profile: {0}. Check the label on your Dock.",boardStatus.dockProfile):
+    t("Check the label on your Dock before using its pins.");
   const later=btn(t("Later"),()=>d.close());
-  const done=btn(t("Finish setup"),async()=>{await applyDesktop("finish");d.close();});
+  const error=el("p","error");error.hidden=true;error.setAttribute("role","alert");
+  const done=btn(t("Finish setup"),async()=>{
+    try{await applyDesktop("finish");d.close();}
+    catch(e){error.textContent=e.message;error.hidden=false;}
+  },"primary");
   d.replaceChildren(block("stack",title,
-    el("p","",t("Your Debian login is ready. Set a private access point password and add a router, or keep using the Omega offline.")),
-    open,updates,block("bar",later,done)));
+    el("p","",t("Your Debian login is ready. Choose a step to open its settings.")),
+    step("wifi","Set up Wi-Fi",network),
+    step("gpio","Choose your Dock",dock),
+    step("status","Check system",boardStatus.persistent?t("Persistent SD"):t("Changes reset at reboot")),
+    el("small","",t("Finish hides this guide. You can reopen it in Settings.")),
+    error,block("bar",later,done)));
+  d.returnValue="cancel";
   d.showModal();
 }
 function manageApps(){
@@ -238,6 +256,17 @@ function manageApps(){
   const hidden=hiddenApps(),box=block("stack",h,el("p","",t("Choose which apps appear on this browser. Install and remove optional apps for all users of this board.")));
   const msg=el("p","error");msg.hidden=true;msg.setAttribute("role","alert");
   const rows=block("install-list");
+  if(desktop.recovery){
+    const restore=btn(t("Reset app list"),async()=>{
+      try{
+        await applyDesktop("restore");
+        d.close();notice(t("Settings saved."));
+      }catch(e){msg.hidden=false;msg.textContent=e.message;}
+    },"primary");
+    box.append(el("p","",t("The saved app list cannot be read. Reset it to show all built-in apps. The old list and your files will be kept.")),
+      msg,block("bar",btn(t("Cancel"),()=>d.close()),restore));
+    d.replaceChildren(box);d.showModal();return;
+  }
   const save=btn(t("Save layout"),()=>{
     if(!remember("hiddenApps",JSON.stringify([...hidden]))){msg.hidden=false;msg.textContent=t("Allow site storage to remember this setting.");return;}
     d.close();launcher();
@@ -276,6 +305,7 @@ function manageApps(){
   d.replaceChildren(box);d.showModal();
 }
 function updateStatus(s){
+  boardStatus=s;
   $("#system").textContent="Debian "+s.debian+"  /  "+(s.persistent?t("Persistent SD"):t("Temporary RAM"));
   $("#network").replaceChildren(icon("wifi",true),el("span","",s.ssid||t("Access point")));$("#host").textContent=s.hostname;
   $("#release").textContent="OmegaPI "+s.version+"  ·  "+s.kernel;
@@ -446,6 +476,8 @@ async function statusApp(item){
 async function wifi(item,pending=false){
   const net=data=>api("wifi",data);
   const {status,saved,ap}=await net({action:"overview"});
+  boardStatus.networkPending=!!status.pending;
+  boardStatus.stationFailed=!!status.stationFailed;
   const refresh=()=>wifi(item);
   async function update(data){
     await net(data);
@@ -649,7 +681,8 @@ async function settings(item){
   const setup=card(t("Setup"),block("stack",
     row(el("strong","",t("1. Debian password")),tag(t("Signed in"))),
     row(el("strong","",t("2. Access point and router")),btn(t("Set up Wi-Fi"),()=>openApp("wifi"))),
-    row(el("strong","",t("3. Storage and devices")),btn(t("Check system"),()=>openApp("status")))));
+    row(el("strong","",t("3. Storage and devices")),btn(t("Check system"),()=>openApp("status"))),
+    btn(t("Open setup guide"),setupGuide)));
   const password=card(t("Change your password"),block("stack",el("p","",t("Run passwd in Terminal. This also updates SSH and console access and ends existing web sessions.")),btn(t("Open Terminal"),()=>openApp("terminal"))));
   const about=card(t("About"),details([["Console","OmegaPI "+s.version],[t("Web address"),location.origin],[t("Workspace"),"/root/OmegaPI"],[t("Certificate fingerprint"),"omega-web fingerprint"]]));
   const versions=card(t("Updates"),block("stack",el("p","",t("Check GitHub for an OmegaPI release. This requires Internet and does not install anything.")),check,update));

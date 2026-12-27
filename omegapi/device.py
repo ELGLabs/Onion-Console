@@ -112,6 +112,9 @@ def system():
         total=total,
         free=free,
         persistent="Debian ext4 persistent root" in read("/run/omega-origin"),
+        dockProfile=board["names"].get(board["id"]) if board else None,
+        networkPending=(RUN / "wifi-pending").is_file(),
+        stationFailed=(RUN / "station-failed").is_file(),
         root=root,
         usb=local_storage(mounts),
         ethernet=ethernet_status(),
@@ -754,8 +757,18 @@ def desktop(form):
     import tempfile
 
     mode = form.get("mode", "list")
+    damaged = False
     try:
+        if APP_STATE.is_symlink() or APP_STATE.stat().st_size > 8192:
+            raise ValueError("Unexpected desktop settings")
         state = json.loads(APP_STATE.read_text())
+        if (
+            not isinstance(state, dict)
+            or type(state.get("setup")) is not bool
+            or not isinstance(state.get("removed"), list)
+            or any(not isinstance(name, str) for name in state["removed"])
+        ):
+            raise ValueError("Invalid app selection")
         removed = set(state["removed"])
         completed = state["setup"] is True
         if not removed <= OPTIONAL:
@@ -763,9 +776,17 @@ def desktop(form):
     except FileNotFoundError:
         removed = set()
         completed = False
+    except (ValueError, RecursionError):
+        # A damaged preference file must not block access to the whole console.
+        # Keep the original for the owner until they explicitly reset it.
+        removed, completed, damaged = set(), False, True
     if mode != "list":
         if form.get("confirm") is not True:
             raise ValueError("Confirm the desktop change first.")
+        if damaged and mode != "restore":
+            raise ValueError("Reset the app list in Manage apps first.")
+        if APP_STATE.is_symlink():
+            raise ValueError("Check the desktop settings path from UART.")
         app = form.get("app")
         if mode == "finish":
             completed = True
@@ -779,6 +800,10 @@ def desktop(form):
         else:
             raise ValueError("Choose an optional application.")
         APP_STATE.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if damaged:
+            # A unique hard link keeps the previous file, even if writing fails.
+            folder = Path(tempfile.mkdtemp(dir=APP_STATE.parent, prefix="previous-desktop-"))
+            os.link(APP_STATE, folder / "desktop.json", follow_symlinks=False)
         with tempfile.NamedTemporaryFile(
             "w", dir=APP_STATE.parent, delete=False
         ) as handle:
@@ -794,4 +819,5 @@ def desktop(form):
         "installed": sorted((CORE | OPTIONAL) - removed),
         "optional": sorted(OPTIONAL),
         "setup": completed,
+        "recovery": damaged and mode == "list",
     }

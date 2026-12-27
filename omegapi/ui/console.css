@@ -169,6 +169,10 @@ dialog{width:min(440px,92vw);max-height:90vh;max-height:90dvh;padding:24px;borde
 dialog::backdrop{background:#150b38bb}
 dialog form{display:grid;gap:17px}
 dialog .bar{justify-content:flex-end}
+.setup-action{width:100%;justify-content:flex-start;padding:12px;text-align:left;gap:14px;min-height:68px}
+.setup-action>svg{width:28px;height:28px;flex:none;color:var(--accent)}
+.setup-copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.setup-copy small{font-weight:500;font-size:.91em;line-height:1.45;color:var(--muted)}
 dialog label.bar{min-height:44px;justify-content:flex-start}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);border-radius:10px;background:#211940;color:white;padding:14px 20px;z-index:10;width:max-content;max-width:min(560px,90vw);overflow-wrap:anywhere;pointer-events:none}
 @media(max-width:960px){

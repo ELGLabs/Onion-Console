@@ -193,6 +193,29 @@ class Settings(unittest.IsolatedAsyncioTestCase):
 
 
 class DesktopTests(unittest.TestCase):
+    def test_broken_preferences_do_not_lock_the_owner_out(self):
+        import tempfile
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(device, "APP_STATE", Path(root) / "desktop.json"),
+        ):
+            for contents in [b"{", b"[]", b'{"setup":1}', b'{"setup":true,"removed":[{}]}', b" " * 8193]:
+                device.APP_STATE.write_bytes(contents)
+                result = device.desktop({})
+                self.assertTrue(result["recovery"])
+                self.assertIn("settings", result["installed"])
+                with self.assertRaisesRegex(ValueError, "Reset"):
+                    device.desktop({"mode": "finish", "confirm": True})
+                self.assertEqual(device.APP_STATE.read_bytes(), contents)
+            with self.assertRaises(ValueError):
+                device.desktop({"mode": "restore"})
+            fixed = device.desktop({"mode": "restore", "confirm": True})
+            self.assertFalse(fixed["recovery"])
+            backup = next(Path(root).glob("previous-desktop-*/desktop.json"))
+            self.assertEqual(backup.read_bytes(), contents)
+            self.assertFalse(device.desktop({})["recovery"])
+
     def test_offline_catalogue_and_setup(self):
         import tempfile
 

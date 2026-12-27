@@ -61,6 +61,7 @@ async def main():
             kernel="7.4.0-omegapi",
             debian="12.15",
             version="0.6.0",
+            dockProfile="Arduino Dock 2",
             persistent=True,
             arch="mipsel",
             root=["/dev/mmcblk0p2", "/", "ext4"],
@@ -449,7 +450,19 @@ async def main():
                 print("Initial resource bytes", sum(size for _, size in resources))
                 assert sum(size for _, size in resources) < 128 * 1024
                 await check_android_input()
+                device.APP_STATE.write_bytes(b"{")
+                await page.reload()
+                await page.locator("#launcher").wait_for()
+                await button("Manage apps")
+                await button("Reset app list")
+                await page.locator("dialog").wait_for(state="hidden")
+                assert next(device.APP_STATE.parent.glob("previous-desktop-*/desktop.json")).read_bytes() == b"{"
                 await button("Setup")
+                await page.locator("dialog").get_by_text("Choose your Dock").wait_for()
+                await page.locator("dialog").get_by_text("Selected profile: Arduino Dock 2.",exact=False).wait_for()
+                assert await page.locator("dialog .setup-action").count() == 3
+                await shot("setup-guide")
+                assert await page.locator("dialog").evaluate("x=>x.scrollWidth<=x.clientWidth")
                 await button("Finish setup")
                 await page.locator("#setup").wait_for(state="hidden")
                 await button("Manage apps")
@@ -496,6 +509,9 @@ async def main():
                         await page.get_by_text("Read only", exact=True).wait_for()
                         await page.get_by_text("DHCP host", exact=True).wait_for()
                     if app == "settings":
+                        await button("Open setup guide")
+                        await page.locator("dialog").get_by_text("Set up your Omega").wait_for()
+                        await button("Later")
                         await button("Check board clock")
                         await page.get_by_text("Synchronized", exact=True).wait_for()
                         await button("Sync now")
