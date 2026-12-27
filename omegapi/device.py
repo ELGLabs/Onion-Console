@@ -19,6 +19,7 @@ SHARED = {18: "pwm0", 20: "uart2", 21: "uart2"}
 PWM = {0: 18, 2: 20, 3: 21}
 MUX = {"uart2": ("uart", "gpio", "pwm23"), "pwm0": ("pwm", "gpio")}
 MOUNTS = Path("/proc/mounts")
+USB_STATE = Path("/run/omega-usb")
 
 
 def read(path, fallback=""):
@@ -26,6 +27,40 @@ def read(path, fallback=""):
         return Path(path).read_text().strip()
     except OSError:
         return fallback
+
+
+def local_storage(mounts):
+    """Show only managed mount points, without probing an attached disk."""
+    volumes = []
+    for line in mounts.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or not re.fullmatch(
+            r"/dev/sd[a-z]{1,2}[1-9][0-9]{0,2}", fields[0]
+        ):
+            continue
+        name = fields[0][5:]
+        if fields[1] != "/mnt/" + name or fields[2] not in ("ext4", "vfat", "exfat"):
+            continue
+        if not (USB_STATE / name).is_file():
+            continue
+        volumes.append(
+            dict(path=fields[1], kind=fields[2], readonly="ro" in fields[3].split(","))
+        )
+    return volumes
+
+
+def ethernet_status():
+    modes = ("host", "client", "bridge", "router")
+    try:
+        active = json.loads(read(RUN / "ethernet.json", "{}")).get("mode")
+    except (AttributeError, ValueError):
+        active = None
+    saved = read("/etc/omegapi/ethernet-mode")
+    return dict(
+        mode=active if active in modes else "off",
+        saved=saved if saved in modes else "off",
+        carrier=read("/sys/class/net/lan0/carrier") == "1",
+    )
 
 
 def system():
@@ -36,10 +71,11 @@ def system():
             r"^(MemTotal|MemAvailable):\s+(\d+)", read("/proc/meminfo"), re.MULTILINE
         )
     }
+    mounts = read(MOUNTS)
     root = next(
         (
             line.split()[:3]
-            for line in read(MOUNTS).splitlines()
+            for line in mounts.splitlines()
             if line.split()[1:2] == ["/"]
         ),
         [],
@@ -56,6 +92,8 @@ def system():
         free=free,
         persistent="Debian ext4 persistent root" in read("/run/omega-origin"),
         root=root,
+        usb=local_storage(mounts),
+        ethernet=ethernet_status(),
         ssid=read(RUN / "ap-ssid"),
         ssh=(RUN / "sshd.pid").exists(),
         zone=read("/etc/timezone"),

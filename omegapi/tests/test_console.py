@@ -207,5 +207,41 @@ class WorkspaceTests(unittest.TestCase):
         )
 
 
+class SystemTests(unittest.TestCase):
+    def test_usb_mounts_only_from_managed_data_paths(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(device, "USB_STATE", Path(temp)),
+        ):
+            rows = """/dev/sda1 / ext4 rw 0 0
+/dev/sdb1 /mnt/sdb1 ext4 ro,nodev,noexec 0 0
+/dev/sdc1 /mnt/sdc1 vfat rw,nodev,noexec 0 0
+/dev/sdd1 /mnt/sdd1 exfat rw 0 0
+/dev/sde1 /mnt/unrelated ext4 rw 0 0
+/dev/mmcblk0p1 /mnt/mmcblk0p1 ext4 ro 0 0"""
+            for name in ("sda1", "sdb1", "sdc1", "sde1", "mmcblk0p1"):
+                (Path(temp) / name).touch()
+            self.assertEqual(
+                device.local_storage(rows),
+                [
+                    {"path": "/mnt/sdb1", "kind": "ext4", "readonly": True},
+                    {"path": "/mnt/sdc1", "kind": "vfat", "readonly": False},
+                ],
+            )
+
+    def test_only_public_wired_status_fields_are_returned(self):
+        sample = json.dumps({"mode": "client", "before": "old", "after": "new"})
+        with patch.object(device, "read", side_effect=[sample, "bridge", "1"]):
+            self.assertEqual(
+                device.ethernet_status(),
+                {"mode": "client", "saved": "bridge", "carrier": True},
+            )
+        with patch.object(device, "read", side_effect=["[", "unknown", ""]):
+            self.assertEqual(
+                device.ethernet_status(),
+                {"mode": "off", "saved": "off", "carrier": False},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -426,8 +426,20 @@ async function statusApp(item){
   const uptime=Math.floor(s.uptime/3600)+"h "+Math.floor(s.uptime/60)%60+"m";
   const info=card(t("Board"),details([[t("Hostname"),s.hostname],["Debian",s.debian+" · "+s.arch],[t("Kernel"),s.kernel],[t("Uptime"),uptime],[t("Load average (1 min)"),s.load.toFixed(2)],[t("Root"),s.root.join(" ")],[t("Time zone"),s.zone]]));
   const devices=card(t("Peripherals"),...Object.entries(s.devices).map(([k,v])=>row(el("strong","",t(k)),tag(v?t("Present"):t("Unavailable"),v))));
+  const extra=[];
+  if(s.ethernet&&s.devices.Ethernet){
+    const modes={off:t("Off"),client:t("DHCP client"),router:t("Router"),host:t("DHCP host"),bridge:t("Wi-Fi bridge")};
+    extra.push(card(t("Ethernet"),details([
+      [t("Cable"),s.ethernet.carrier?t("Connected"):t("No link")],
+      [t("Current mode"),modes[s.ethernet.mode]],
+      [t("At next boot"),modes[s.ethernet.saved]]
+    ])));
+  }
+  if(s.usb?.length)extra.push(card(t("USB storage"),...s.usb.map(drive=>row(
+    el("code","",drive.path),el("span","",drive.kind),
+    tag(drive.readonly?t("Read only"):t("Read and write"),!drive.readonly)))));
   item.body.replaceChildren(block("stack",block("bar",el("strong","",s.persistent?t("Persistent storage"):t("Changes reset at reboot")),btn(t("Refresh"),()=>statusApp(item))),
-    block("split",usage(t("Memory"),s.memory.MemTotal,s.memory.MemAvailable),usage(t("Root storage"),s.total,s.free)),block("split",info,devices)));
+    block("split",usage(t("Memory"),s.memory.MemTotal,s.memory.MemAvailable),usage(t("Root storage"),s.total,s.free)),...(extra.length?[block("split",...extra)]:[]),block("split",info,devices)));
 }
 
 

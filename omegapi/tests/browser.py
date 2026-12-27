@@ -67,7 +67,15 @@ async def main():
             uptime=19887,
             load=0.1,
             ssid="Omega-12AB",
-            devices={"Wi-Fi": True, "GPIO": True, "UART1": True, "USB": True},
+            devices={
+                "Wi-Fi": True,
+                "GPIO": True,
+                "UART1": True,
+                "USB": True,
+                "Ethernet": True,
+            },
+            usb=[dict(kind="ext4", path="/mnt/sda1", readonly=True)],
+            ethernet=dict(mode="host", saved="off", carrier=True),
             total=1536 << 20,
             free=1100 << 20,
             memory={"MemTotal": 128 << 20, "MemAvailable": 80 << 20},
@@ -273,7 +281,11 @@ async def main():
                         ),
                     )
                     await page.locator('#apps [data-app="terminal"]').click()
-                    await page.get_by_text("Connected", exact=True).wait_for()
+                    await (
+                        page.locator(".termbar")
+                        .get_by_text("Connected", exact=True)
+                        .wait_for()
+                    )
                     await page.locator(".xterm-helper-textarea").evaluate(
                         """input => {
                             for(const data of 'OmegaPI 20'){
@@ -415,12 +427,20 @@ async def main():
                     await page.locator(f'#apps button[data-app="{app}"]').click()
                     await page.wait_for_timeout(140)
                     if app == "terminal":
-                        await page.get_by_text("Connected", exact=True).wait_for()
+                        await (
+                            page.locator(".termbar")
+                            .get_by_text("Connected", exact=True)
+                            .wait_for()
+                        )
                         await page.keyboard.type("Hello")
                         await page.keyboard.press("Enter")
                         await page.get_by_text("Hello", exact=False).first.wait_for(
                             state="attached"
                         )
+                    if app == "status":
+                        await page.get_by_text("/mnt/sda1", exact=True).wait_for()
+                        await page.get_by_text("Read only", exact=True).wait_for()
+                        await page.get_by_text("DHCP host", exact=True).wait_for()
                     if app == "settings":
                         await button("Choose time zone")
                         await page.get_by_text("Save time zone", exact=True).wait_for()
@@ -782,6 +802,12 @@ async def main():
                 ]:
                     await page.locator(f'#apps button[data-app="{name}"]').click()
                     await page.wait_for_timeout(260)
+                    if name == "status":
+                        await page.get_by_text("Ổ USB", exact=True).wait_for()
+                        await page.get_by_text("Chỉ đọc", exact=True).wait_for()
+                        await page.get_by_text(
+                            "Lần khởi động sau", exact=True
+                        ).wait_for()
                     await shot("vi-" + name)
                     over = await page.evaluate(
                         "Array.from(document.querySelectorAll('.view:not([hidden]) .content,.view:not([hidden]),#views,header,body')).filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.className,e.scrollWidth-e.clientWidth])"
@@ -803,7 +829,11 @@ async def main():
                 await check_launcher()
                 await shot("desktop")
                 await page.locator('#apps [data-app="terminal"]').click()
-                await page.get_by_text("Connected", exact=True).wait_for()
+                await (
+                    page.locator(".termbar")
+                    .get_by_text("Connected", exact=True)
+                    .wait_for()
+                )
                 await page.keyboard.type("Desktop-42")
                 await page.keyboard.press("Enter")
                 await page.get_by_text("Desktop-42", exact=False).first.wait_for(

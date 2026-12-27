@@ -2,6 +2,9 @@
 "use strict";
 // Interface strings only. Never translate text coming from the device or editor.
 const vi={
+"DHCP client":"Nhận IP qua DHCP","DHCP host":"Cấp IP qua DHCP","Wi-Fi bridge":"Chia sẻ Wi-Fi qua cáp",
+"Cable":"Cáp mạng","No link":"Chưa có liên kết","Current mode":"Chế độ hiện tại","At next boot":"Lần khởi động sau",
+"USB storage":"Ổ USB","Read only":"Chỉ đọc","Read and write":"Đọc và ghi",
 "Confirm":"Xác nhận","Software PWM":"PWM phần mềm","General GPIO":"Chân đa dụng","Start pulses":"Phát xung",
 "Release GPIO{0}?":"Nhả GPIO{0}?","This stops software PWM and returns the pin to input.":"Dừng PWM phần mềm và đưa chân về chế độ đầu vào.",
 "GPIO{0} updated.":"Đã cập nhật GPIO{0}.","For indicator LEDs only. Timing varies under load.":"Chỉ dùng cho đèn báo. Nhịp xung thay đổi khi hệ thống bận.",
