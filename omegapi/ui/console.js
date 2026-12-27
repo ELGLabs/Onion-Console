@@ -446,7 +446,7 @@ async function statusApp(item){
 async function wifi(item,pending=false){
   const net=data=>api("wifi",data);
   const {status,saved,ap}=await net({action:"overview"});
-  const refresh=()=>wifi(item,pending);
+  const refresh=()=>wifi(item);
   async function update(data){
     await net(data);
     await wifi(item,true);
@@ -465,7 +465,13 @@ async function wifi(item,pending=false){
     [t("Internet sharing"),sharing],["SSH",status.ssh?"root@"+activeAddress:t("Stopped")],
     ...(status.local?[["mDNS",status.local]]:[])
   ]));
-  if(status.overlap){
+  if(status.radioDisabled){
+    current.append(el("p","error",t("The saved settings disable Wi-Fi. Use UART to change them.")));
+  }else if(status.stationDisabled&&status.uplink!=="lan0"){
+    current.append(el("p","hint",t("Router connections are disabled in the saved settings. Enable them from UART.")));
+  }else if(status.stationFailed){
+    current.append(el("p","hint",t("The Omega could not join a saved router. Local Wi-Fi is available. Check the passphrase, signal and channel, then apply again.")));
+  }else if(status.overlap){
     current.append(el("p","error",t("The router and Omega use the same subnet. Change Access point IP to a free subnet, save it and apply the changes.")));
   }else if((status.station||status.uplink==="lan0")&&status.route===false){
     current.append(el("p","hint",t("No default route. Check DHCP on your router and refresh the status.")));
@@ -481,7 +487,7 @@ async function wifi(item,pending=false){
     btn(t("Refresh status"),refresh)));
   const reconnectTo=t("After reconnecting, open https://{0}/ and verify the new certificate with omega-web fingerprint.",nextAddress);
   if(addressChange)changes.lastChild.append(el("p","hint",reconnectTo));
-  if(status.persistent)changes.lastChild.append(btn(t("Apply changes"),async()=>{
+  if(status.persistent&&!status.radioDisabled&&ap.results.length)changes.lastChild.append(btn(t("Apply changes"),async()=>{
     if(await dialog(t("Restart Wi-Fi?"),t("Save your work first. This closes the console and SSH. The Omega will try saved routers, then bring back its access point on the same channel. Reconnect to {0} when it appears.",ap.results[0]?.ssid||t("the board"))+(addressChange?" "+reconnectTo:""),t("Restart Wi-Fi"))){
       await net({action:"reload"});reset();
       if(addressChange){$("#loginError").textContent=reconnectTo;$("#loginError").hidden=false;}

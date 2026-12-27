@@ -366,9 +366,12 @@ async def network(form):
     action = form.get("action")
     if action == "reload":
         # Leave this request's connection alive until its reply is delivered.
-        profiles = await network({"action": "list", "role": "ap"})
+        overview = await network({"action": "overview"})
+        profiles = overview["ap"]
         if not profiles["persistent"] or not profiles["results"]:
             raise ValueError("Save an access point on a Persistent card first.")
+        if overview["status"].get("radioDisabled"):
+            raise ValueError("The saved settings disable Wi-Fi. Use UART to change them.")
         with open("/run/omega-wifi-reload.log", "wb") as log:
             subprocess.Popen(
                 ["/bin/sh", "-c", "sleep 2 && exec /usr/local/sbin/omega wifi reload"],

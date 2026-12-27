@@ -16,6 +16,20 @@ import workspace
 
 
 class WiFiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_radio_off_cannot_disconnect_the_web_session(self):
+        overview = {
+            "ap": {"persistent": True, "results": [{"ssid": "Local"}]},
+            "status": {"radioDisabled": True},
+        }
+        with (
+            patch.object(device, "execute", return_value=json.dumps(overview)) as command,
+            patch.object(device.subprocess, "Popen") as launch,
+            self.assertRaisesRegex(ValueError, "UART"),
+        ):
+            await device.network({"action": "reload"})
+        self.assertEqual(command.await_args.kwargs["req"], {"action": "overview"})
+        launch.assert_not_called()
+
     async def test_pin_or_clear_one_station_radio(self):
         with patch.object(device, "execute", return_value='{"results":[]}') as command:
             for value in ("02:00:00:00:00:01", None):

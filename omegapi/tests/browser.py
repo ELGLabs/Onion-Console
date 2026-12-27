@@ -91,6 +91,7 @@ async def main():
         ]
 
         hotspot = {"ssid": "Omega-12AB", "channel": 6, "address": "192.168.3.1"}
+        radio_state = {}
 
         async def network(data):
             if data["action"] == "set" and data.get("role") == "station":
@@ -114,6 +115,7 @@ async def main():
                         "sharing": True,
                         "ssh": True,
                         "persistent": True,
+                        **radio_state,
                     },
                     "ap": {"results": [hotspot]},
                     "saved": {"results": samples},
@@ -758,6 +760,21 @@ async def main():
                     "After reconnecting, open https://192.168.9.1/", exact=False
                 ).wait_for()
                 assert calls["set"] == 2 and calls.get("reload", 0) == 0
+                radio_state.update(
+                    station=None, sharing=False, signal=None, route=False,
+                    pending=True, stationFailed=True,
+                )
+                await button("Refresh status")
+                await page.get_by_text("Local Wi-Fi is available.", exact=False).wait_for()
+                await page.get_by_text("Ready to apply", exact=True).wait_for()
+                radio_state.update(pending=False, radioDisabled=True)
+                await button("Refresh status")
+                await page.get_by_text("Use UART to change them.", exact=False).wait_for()
+                assert not await page.get_by_role("button", name="Apply changes", exact=True).count()
+                assert not await page.get_by_text("Ready to apply", exact=True).count()
+                radio_state.clear()
+                await button("Refresh status")
+                await page.get_by_text("On via Wi-Fi", exact=True).wait_for()
                 await button("Home")
                 await shot("all")
                 for name in (
