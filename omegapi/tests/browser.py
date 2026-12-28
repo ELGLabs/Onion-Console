@@ -60,7 +60,7 @@ async def main():
             hostname="omegapi",
             kernel="7.4.0-omegapi",
             debian="12.15",
-            version="0.6.0",
+            version="0.7.0",
             dockProfile="Arduino Dock 2",
             persistent=True,
             arch="mipsel",
@@ -223,10 +223,10 @@ async def main():
                 return {"zones": ["Asia/Ho_Chi_Minh", "Etc/UTC"]}
             if data["mode"] == "release":
                 return {
-                    "available": "0.6.0",
-                    "installed": "0.6.0",
+                    "available": "0.7.0",
+                    "installed": "0.7.0",
                     "update": False,
-                    "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0",
+                    "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/v0.7.0",
                 }
             raise ValueError("Unexpected settings change")
 
